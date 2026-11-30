@@ -571,7 +571,10 @@ export interface ProviderAdapterV2OpenSessionInput {
   readonly runtimePolicy: ProviderAdapterV2RuntimePolicy;
   /** Labs flag, read live: emit `prompt_suggestion.updated` after completed turns, where the provider can. */
   readonly promptSuggestions?: Effect.Effect<boolean>;
-  /** Overrides the provider's own suggestion path when the user picked another text model. */
+  /**
+   * Antigravity uses it instead of its own suggestion path; Claude uses it only after a completed
+   * turn where Claude Code sent no suggestion.
+   */
   readonly promptSuggestionModelSelection?: Effect.Effect<ModelSelection | null>;
   readonly generatePromptSuggestion?: (input: {
     readonly threadId: ThreadId;

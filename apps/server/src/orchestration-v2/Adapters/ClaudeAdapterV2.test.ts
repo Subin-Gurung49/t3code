@@ -3890,6 +3890,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     readonly allocateSessionId?: Effect.Effect<string>;
     readonly offer?: (message: SDKUserMessage) => Effect.Effect<void>;
     readonly promptSuggestions?: boolean;
+    readonly promptSuggestionModelSelection?: ProviderAdapter.ProviderAdapterV2OpenSessionInput["promptSuggestionModelSelection"];
+    readonly generatePromptSuggestion?: ProviderAdapter.ProviderAdapterV2OpenSessionInput["generatePromptSuggestion"];
     readonly routeModelCatalog?: ClaudeAdapterV2.ClaudeAdapterV2Options["routeModelCatalog"];
   }) =>
     Effect.gen(function* () {
@@ -4085,6 +4087,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         modelSelection: CLAUDE_TEST_MODEL_SELECTION,
         runtimePolicy: CLAUDE_TEST_RUNTIME_POLICY,
         promptSuggestions: Effect.succeed(options?.promptSuggestions === true),
+        ...(options?.promptSuggestionModelSelection === undefined
+          ? {}
+          : { promptSuggestionModelSelection: options.promptSuggestionModelSelection }),
+        ...(options?.generatePromptSuggestion === undefined
+          ? {}
+          : { generatePromptSuggestion: options.generatePromptSuggestion }),
       });
       const providerThread = yield* runtime.ensureThread({
         threadId,
@@ -11791,6 +11799,245 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           ),
         ),
       ),
+  );
+
+  it.effect("generates a fallback prompt suggestion after eight seconds", () =>
+    Effect.gen(function* () {
+      const generated: Array<{ readonly threadId: ThreadId; readonly runId: RunId }> = [];
+      const harness = yield* makeWakeHarnessWithOptions({
+        promptSuggestions: true,
+        promptSuggestionModelSelection: Effect.succeed({
+          instanceId: ProviderInstanceId.make("opencode"),
+          model: "opencode-go/deepseek-v4.1-flash",
+        }),
+        generatePromptSuggestion: (input) =>
+          Effect.sync(() => {
+            generated.push(input);
+            return "  run the focused tests\n";
+          }),
+      });
+      const input = makeClaudeTestTurnInput({
+        threadId: harness.threadId,
+        providerThread: harness.providerThread,
+        now: yield* DateTime.now,
+        attemptId: RunAttemptId.make("attempt-prompt-suggestion-fallback"),
+        text: "Add a subtract function.",
+        attachments: [],
+      });
+      yield* harness.runtime.startTurn(input);
+      yield* harness.offerAndWait(
+        makeResultFrame({ uuid: "00000000-0000-4000-8000-000000000692", result: "Done." }),
+      );
+      yield* Queue.take(harness.terminalReceipts);
+      yield* TestClock.adjust(7_999);
+      yield* yieldTicks(5);
+      assert.deepEqual(generated, []);
+      yield* TestClock.adjust(1);
+      yield* harness.until(() =>
+        harness.events.some((event) => event.type === "prompt_suggestion.updated"),
+      );
+      assert.deepEqual(generated, [{ threadId: harness.threadId, runId: input.runId }]);
+      // Claude's own suggestion arriving late must not replace the one already shown.
+      yield* harness.offerAndWait(
+        claudeSdkFrame({
+          type: "prompt_suggestion",
+          suggestion: "a late native suggestion",
+          uuid: "00000000-0000-4000-8000-000000000697",
+          session_id: WAKE_NATIVE_SESSION,
+        }),
+      );
+      yield* yieldTicks(5);
+      assert.deepEqual(
+        harness.events.filter((event) => event.type === "prompt_suggestion.updated"),
+        [
+          {
+            type: "prompt_suggestion.updated",
+            driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+            threadId: harness.threadId,
+            runId: input.runId,
+            text: "run the focused tests",
+          },
+        ],
+      );
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
+  it.effect("cancels the fallback when Claude's own suggestion arrives", () =>
+    Effect.gen(function* () {
+      const generated: Array<unknown> = [];
+      const harness = yield* makeWakeHarnessWithOptions({
+        promptSuggestions: true,
+        promptSuggestionModelSelection: Effect.succeed({
+          instanceId: ProviderInstanceId.make("opencode"),
+          model: "opencode-go/deepseek-v4.1-flash",
+        }),
+        generatePromptSuggestion: (input) =>
+          Effect.sync(() => {
+            generated.push(input);
+            return "fallback suggestion";
+          }),
+      });
+      const input = makeClaudeTestTurnInput({
+        threadId: harness.threadId,
+        providerThread: harness.providerThread,
+        now: yield* DateTime.now,
+        attemptId: RunAttemptId.make("attempt-prompt-suggestion-native"),
+        text: "Add a subtract function.",
+        attachments: [],
+      });
+      yield* harness.runtime.startTurn(input);
+      yield* harness.offerAndWait(
+        makeResultFrame({ uuid: "00000000-0000-4000-8000-000000000693", result: "Done." }),
+      );
+      yield* Queue.take(harness.terminalReceipts);
+      yield* harness.offerAndWait(
+        claudeSdkFrame({
+          type: "prompt_suggestion",
+          suggestion: "  add tests for subtract\n",
+          uuid: "00000000-0000-4000-8000-000000000694",
+          session_id: WAKE_NATIVE_SESSION,
+        }),
+      );
+      yield* yieldTicks(5);
+      yield* TestClock.adjust("8 seconds");
+      yield* yieldTicks(5);
+      assert.deepEqual(generated, []);
+      assert.deepEqual(
+        harness.events.filter((event) => event.type === "prompt_suggestion.updated"),
+        [
+          {
+            type: "prompt_suggestion.updated",
+            driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+            threadId: harness.threadId,
+            runId: input.runId,
+            text: "add tests for subtract",
+          },
+        ],
+      );
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
+  it.effect("cancels the fallback when a new turn starts", () =>
+    Effect.gen(function* () {
+      const generated: Array<unknown> = [];
+      const harness = yield* makeWakeHarnessWithOptions({
+        promptSuggestions: true,
+        promptSuggestionModelSelection: Effect.succeed({
+          instanceId: ProviderInstanceId.make("opencode"),
+          model: "opencode-go/deepseek-v4.1-flash",
+        }),
+        generatePromptSuggestion: (input) =>
+          Effect.sync(() => {
+            generated.push(input);
+            return "fallback suggestion";
+          }),
+      });
+      yield* harness.runtime.startTurn(
+        makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("attempt-prompt-suggestion-before-new-turn"),
+          text: "Add a subtract function.",
+          attachments: [],
+        }),
+      );
+      yield* harness.offerAndWait(
+        makeResultFrame({ uuid: "00000000-0000-4000-8000-000000000695", result: "Done." }),
+      );
+      yield* Queue.take(harness.terminalReceipts);
+      yield* harness.runtime.startTurn(
+        makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("attempt-prompt-suggestion-new-turn"),
+          providerTurnOrdinal: 2,
+          text: "Add a multiply function.",
+          attachments: [],
+        }),
+      );
+      yield* yieldTicks(5);
+      yield* TestClock.adjust("8 seconds");
+      yield* yieldTicks(5);
+      assert.deepEqual(generated, []);
+      assert.deepEqual(
+        harness.events.filter((event) => event.type === "prompt_suggestion.updated"),
+        [],
+      );
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
+  it.effect("does not generate a fallback without a suggestion model", () =>
+    Effect.gen(function* () {
+      const generated: Array<unknown> = [];
+      const harness = yield* makeWakeHarnessWithOptions({
+        promptSuggestions: true,
+        promptSuggestionModelSelection: Effect.succeed(null),
+        generatePromptSuggestion: (input) =>
+          Effect.sync(() => {
+            generated.push(input);
+            return "fallback suggestion";
+          }),
+      });
+      yield* harness.runtime.startTurn(
+        makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("attempt-prompt-suggestion-no-model"),
+          text: "Add a subtract function.",
+          attachments: [],
+        }),
+      );
+      yield* harness.offerAndWait(
+        makeResultFrame({ uuid: "00000000-0000-4000-8000-000000000696", result: "Done." }),
+      );
+      yield* Queue.take(harness.terminalReceipts);
+      yield* TestClock.adjust("8 seconds");
+      yield* yieldTicks(5);
+      assert.deepEqual(generated, []);
+      assert.deepEqual(
+        harness.events.filter((event) => event.type === "prompt_suggestion.updated"),
+        [],
+      );
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
   );
 
   it.effect("merges cumulative stream usage into the message_start counts", () =>

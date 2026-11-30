@@ -92,10 +92,10 @@ Enable **Settings → Labs → Suggest next prompt** (web, desktop, and mobile) 
 
 - On web and desktop, press `Tab` to accept or `Escape` to dismiss.
 - On mobile, tap the suggestion chip above the composer to accept, or tap `×` to dismiss.
-- Each suggestion uses one cached request against your plan's usage. Claude skips suggestions on the first turn and near usage limits.
+- Each suggestion uses one cached request against your plan's usage. Claude Code skips some turns: always the first turn, near usage limits, and often on Haiku.
 - Codex requires CLI version 0.165+ (update in **Settings → Providers**). Open Claude threads pick up the setting after restarting.
 - OpenCode suggestions use the thread's own model. Antigravity uses its own session fork by default, so it skips when its agent does not support forking or after a usage-limit stop.
-- To keep Antigravity suggestions off its quota, choose a text-generation model in **Antigravity suggestion model** under the same Labs section. Leaving it on **Antigravity (thread's model)** uses the agent's own model.
+- Choose a text-generation model in **Suggestion model** under the same Labs section to write suggestions with it. Antigravity then uses it for every suggestion, which keeps them off its quota. Claude uses it only after a turn where Claude Code sent no suggestion, so that suggestion takes a few seconds longer. Leaving it on **Thread's model** uses each agent's own model.
 
 ## Edit an earlier prompt
 

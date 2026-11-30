@@ -3356,6 +3356,8 @@ export const layerWithOptions = (
                 input.threadId,
                 input.modelSelection.instanceId,
               );
+              const usesPromptSuggestionService =
+                adapter.driver === "antigravity" || adapter.driver === "claudeAgent";
               const mcpCredentialId = prepared.mcpCredentialId;
               let reservationDropped = mcpCredentialId === undefined;
               const dropReservation = Effect.sync(() => {
@@ -3378,7 +3380,7 @@ export const layerWithOptions = (
                     modelSelection: input.modelSelection,
                     runtimePolicy: input.runtimePolicy,
                     promptSuggestions: promptSuggestionsEnabled,
-                    ...(adapter.driver === "antigravity" && Option.isSome(promptSuggestionService)
+                    ...(usesPromptSuggestionService && Option.isSome(promptSuggestionService)
                       ? {
                           promptSuggestionModelSelection:
                             promptSuggestionService.value.modelSelection,

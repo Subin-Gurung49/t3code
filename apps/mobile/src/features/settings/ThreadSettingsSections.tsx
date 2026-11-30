@@ -442,8 +442,10 @@ function PromptSuggestionEnvironmentSection({
       {enabled ? (
         <>
           <SettingsChoiceRow
-            label={gt("Antigravity (thread's model)")}
-            description={gt("Use Antigravity's own suggestion model and quota.")}
+            label={gt("Thread's model")}
+            description={gt(
+              "Antigravity and Claude suggest with the thread's own model and quota.",
+            )}
             selected={selection === null}
             separated
             disabled={managedModel || !canWrite}

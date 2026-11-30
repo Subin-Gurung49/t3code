@@ -595,13 +595,15 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "antigravity-suggestion-model",
-    title: msg("Antigravity suggestion model"),
+    title: msg("Suggestion model"),
     to: "/settings/labs",
     // Hidden until suggestions are on, so search lands on the switch that turns them on.
     targetId: "prompt-suggestions-beta",
     scope: "environment",
     searchTerms: [
-      msg("antigravity suggest next prompt text generation model quota deepseek opencode go"),
+      msg(
+        "antigravity claude haiku suggest next prompt text generation model quota fallback deepseek opencode go",
+      ),
     ],
   },
   {

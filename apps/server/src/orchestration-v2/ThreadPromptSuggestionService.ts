@@ -1,4 +1,9 @@
-import type { ModelSelection, RunId, ThreadId } from "@t3tools/contracts";
+import {
+  idleCompactionOf,
+  type ModelSelection,
+  type RunId,
+  type ThreadId,
+} from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -58,7 +63,13 @@ const make = Effect.gen(function* () {
         rowLimit: 30,
         userTurnLimit: RECENT_PROMPT_CONTEXT_MESSAGE_COUNT,
       });
-      if (snapshot.projection.runs.at(-1)?.id !== input.runId) return undefined;
+      const run = snapshot.projection.runs.at(-1);
+      if (run?.id !== input.runId) return undefined;
+      // Idle compaction runs stay hidden, so their suggestion could never show.
+      const runMessage = snapshot.projection.messages.find(
+        (message) => message.id === run.userMessageId,
+      );
+      if (runMessage !== undefined && idleCompactionOf(runMessage) !== undefined) return undefined;
 
       const threadContext = recentThreadPromptContext(snapshot.projection.messages);
       if (threadContext === undefined) return undefined;

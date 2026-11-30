@@ -397,6 +397,8 @@ const CLAUDE_WAKE_TURN_START_DEADLINE = "2 minutes";
 // reply can land after the progress frame that settles it. Its transcript
 // stays the source of its answer this long after it settles.
 const WORKFLOW_MEMBER_TRANSCRIPT_FLUSH_MS = 500;
+// Claude Code sends its own suggestion 1-5 s after result.
+const CLAUDE_PROMPT_SUGGESTION_FALLBACK_DELAY = Duration.seconds(8);
 // A steer waits at most this long, from its request, for its foreground
 // subagents to move to the background before it is sent.
 const BACKGROUND_MOVE_TIMEOUT_MS = 5_000;
@@ -6459,6 +6461,13 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
     openSession: Effect.fn("ClaudeAdapterV2.openSession")(
       function* (input: ProviderAdapter.ProviderAdapterV2OpenSessionInput) {
         const promptSuggestionsEnabled = input.promptSuggestions ?? Effect.succeed(false);
+        let promptSuggestionFallbackFiber: Fiber.Fiber<void> | undefined;
+        let fallbackSuggestedTurn: ActiveClaudeTurnContext | undefined;
+        const stopPromptSuggestionFallback = Effect.fnUntraced(function* () {
+          const fiber = promptSuggestionFallbackFiber;
+          promptSuggestionFallbackFiber = undefined;
+          if (fiber !== undefined) yield* Effect.forkDetach(Fiber.interrupt(fiber));
+        });
         const sessionScope = yield* Effect.scope;
         const now = yield* DateTime.now;
         const session = providerSession({
@@ -7042,6 +7051,59 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           }
           return Queue.offer(events, event).pipe(Effect.asVoid);
         };
+
+        const startPromptSuggestionFallback = Effect.fnUntraced(function* (
+          context: ActiveClaudeTurnContext,
+        ) {
+          promptSuggestionFallbackFiber = yield* Effect.sleep(
+            CLAUDE_PROMPT_SUGGESTION_FALLBACK_DELAY,
+          ).pipe(
+            Effect.andThen(
+              Effect.gen(function* () {
+                const generate = input.generatePromptSuggestion;
+                if (
+                  generate === undefined ||
+                  isClaudeProviderContinuationTurn(context.input) ||
+                  isDelegatedAppThread(context.input.appThread) ||
+                  !(yield* promptSuggestionsEnabled)
+                ) {
+                  return;
+                }
+                const suggestionModelSelection =
+                  input.promptSuggestionModelSelection === undefined
+                    ? null
+                    : yield* input.promptSuggestionModelSelection;
+                if (suggestionModelSelection === null) return;
+                const text =
+                  (yield* generate({
+                    threadId: context.input.threadId,
+                    runId: context.input.runId,
+                  }))?.trim() ?? "";
+                if (text.length === 0) return;
+                if (
+                  (yield* Ref.get(activeTurn)) !== null ||
+                  settledTurnByNativeThread.get(context.nativeThreadId) !== context
+                ) {
+                  return;
+                }
+                fallbackSuggestedTurn = context;
+                yield* emitProviderEvent({
+                  type: "prompt_suggestion.updated",
+                  driver: CLAUDE_PROVIDER,
+                  threadId: context.input.threadId,
+                  runId: context.input.runId,
+                  text,
+                });
+              }),
+            ),
+            Effect.catchCause((cause) =>
+              Effect.logDebug("orchestration-v2.claude-prompt-suggestion-fallback-failed", {
+                cause,
+              }),
+            ),
+            Effect.forkIn(sessionScope),
+          );
+        });
 
         // `launch` describes the next turn, so an open turn (one being stopped too) never shows it.
         const nextTurnLaunches = () => {
@@ -10664,8 +10726,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           );
           yield* reportCliGone;
           yield* clearUnansweredRequestWatch(input.context);
+          yield* stopPromptSuggestionFallback();
           if (input.status === "completed") {
             settledTurnByNativeThread.set(input.context.nativeThreadId, input.context);
+            yield* startPromptSuggestionFallback(input.context);
           } else {
             settledTurnByNativeThread.delete(input.context.nativeThreadId);
           }
@@ -11566,12 +11630,15 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             // A continuation can settle from buffered frames first, so its suggestion may be a user turn's.
             const settled = settledTurnByNativeThread.get(liveQuery.nativeThreadId);
             const text = message.suggestion.trim();
+            // A late one must not replace the fallback the composer already shows.
             if (
               settled !== undefined &&
+              settled !== fallbackSuggestedTurn &&
               !isClaudeProviderContinuationTurn(settled.input) &&
               text.length > 0 &&
               (yield* Ref.get(activeTurn)) === null
             ) {
+              yield* stopPromptSuggestionFallback();
               yield* emitProviderEvent({
                 type: "prompt_suggestion.updated",
                 driver: CLAUDE_PROVIDER,
@@ -14613,6 +14680,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
 
         const startTurn = Effect.fn("ClaudeAdapterV2.startTurn")(
           function* (turnInput: ProviderAdapter.ProviderAdapterV2TurnInput) {
+            yield* stopPromptSuggestionFallback();
             modelCatalog = yield* loadModelCatalog;
             const startedAt = yield* DateTime.now;
             const nativeThreadId = yield* getNativeThreadId(turnInput.providerThread);
@@ -15085,6 +15153,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
 
         const interruptTurn = Effect.fn("ClaudeAdapterV2.interruptTurn")(
           function* (turnInput: ProviderAdapter.ProviderAdapterV2InterruptInput) {
+            yield* stopPromptSuggestionFallback();
             const existing = yield* Ref.get(queryContext);
             const currentTurn = yield* Ref.get(activeTurn);
             const nativeThreadId = turnInput.providerThread.nativeThreadRef?.nativeId ?? null;

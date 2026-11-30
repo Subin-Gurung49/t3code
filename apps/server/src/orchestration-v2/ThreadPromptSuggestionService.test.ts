@@ -41,10 +41,19 @@ const messages = [
   { id: MessageId.make("m8"), role: "user", text: "message eight" },
   { id: MessageId.make("m9"), role: "assistant", text: "message nine" },
 ] as const;
+const idleCompactionMessage = {
+  id: MessageId.make("m10"),
+  role: "user",
+  text: "/compact",
+  createdBy: "agent",
+  creationSource: "server",
+  idleCompaction: "beforeCacheExpires",
+} as const;
 
 function createTestLayers(options: {
   readonly settings?: Partial<ServerSettings>;
   readonly latestRunIds?: ReadonlyArray<RunId>;
+  readonly idleCompaction?: boolean;
   readonly generatePromptSuggestion?: TextGeneration.TextGeneration["Service"]["generatePromptSuggestion"];
 }) {
   let snapshotRead = 0;
@@ -90,8 +99,13 @@ function createTestLayers(options: {
             snapshotSequence: 1,
             projection: {
               thread: { id: threadId },
-              runs: [{ id: latestRunId }],
-              messages,
+              runs: [
+                {
+                  id: latestRunId,
+                  userMessageId: options.idleCompaction ? idleCompactionMessage.id : "m8",
+                },
+              ],
+              messages: options.idleCompaction ? [...messages, idleCompactionMessage] : messages,
             },
           } as never);
         },
@@ -183,6 +197,27 @@ describe("ThreadPromptSuggestionService", () => {
           generatePromptSuggestion: () => {
             called = true;
             return Effect.succeed({ suggestion: "stale" });
+          },
+        }),
+      ),
+    );
+  });
+
+  it.effect("skips a run started by idle compaction", () => {
+    let called = false;
+    return Effect.gen(function* () {
+      const service = yield* ThreadPromptSuggestionService.ThreadPromptSuggestionService;
+      const result = yield* service.generate({ threadId, runId });
+
+      assert.isUndefined(result);
+      assert.isFalse(called);
+    }).pipe(
+      Effect.provide(
+        createTestLayers({
+          idleCompaction: true,
+          generatePromptSuggestion: () => {
+            called = true;
+            return Effect.succeed({ suggestion: "unused" });
           },
         }),
       ),
