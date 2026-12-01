@@ -113,6 +113,8 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
   readonly refreshOnInterval?: boolean | ((snapshot: ServerProvider) => boolean);
   readonly refreshUsageOnInterval?: boolean | ((snapshot: ServerProvider) => boolean);
   readonly checkProviderOnSettingsChange?: (previous: Settings, next: Settings) => boolean;
+  /** A published check this accepts is retried after 30 seconds instead of the full interval. */
+  readonly retryCheckSoon?: (snapshot: ServerProvider) => boolean;
 }): Effect.fn.Return<
   ManagedServerProvider,
   ServerSettingsError,
@@ -136,6 +138,7 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
   });
   const settingsRef = yield* Ref.make(initialSettings);
   const recheckDeadlineRef = yield* Ref.make<number | null>(null);
+  const refreshScheduleChanges = yield* Queue.sliding<"activity" | "settings" | "retry">(16);
   const enrichmentFiberRef = yield* Ref.make<Fiber.Fiber<void, unknown> | null>(null);
   const scope = yield* Effect.scope;
 
@@ -244,7 +247,6 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
         return snapshot;
       }
     }
-    yield* Ref.set(recheckDeadlineRef, null);
     const { snapshot: nextSnapshot, generation: nextGeneration } = yield* Ref.modify(
       snapshotStateRef,
       (state) => {
@@ -297,6 +299,13 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
       },
     );
     yield* Ref.set(settingsRef, nextSettings);
+    const retryDeadline = input.retryCheckSoon?.(nextSnapshot)
+      ? (yield* Clock.currentTimeMillis) + FAILED_CHECK_RECHECK_DELAY_MS
+      : null;
+    // Wake the interval loop so its next sleep matches this check, wherever the check ran.
+    if ((yield* Ref.getAndSet(recheckDeadlineRef, retryDeadline)) !== retryDeadline) {
+      yield* Queue.offer(refreshScheduleChanges, "retry");
+    }
     yield* PubSub.publish(changesPubSub, nextSnapshot);
     yield* restartSnapshotEnrichment(nextSettings, nextSnapshot, nextGeneration);
     return nextSnapshot;
@@ -491,6 +500,7 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
     // A usage-only read replaces the full refresh this tick; providers keep the two predicates disjoint.
     if (input.checkUsageLimits && (needsUsageRecovery(snapshot) || needsUsageRefresh(snapshot))) {
       yield* applyUsageLimitsProbe(input.checkUsageLimits);
+      yield* Ref.set(recheckDeadlineRef, null);
       return;
     }
     if (needsProviderRefresh(snapshot)) {
@@ -529,7 +539,6 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
           Effect.orElseSucceed(() => DEFAULT_PROVIDER_HEALTH_REFRESH_INTERVAL),
         );
 
-  const refreshScheduleChanges = yield* Queue.sliding<"activity" | "settings">(16);
   if (input.refreshInterval === undefined) {
     const serverSettingsChanges = yield* host.settings.subscribe;
     yield* serverSettingsChanges.pipe(
@@ -560,11 +569,12 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
   const nextPeriodicBoundaryRef = yield* Ref.make<number | null>(null);
   yield* Effect.forever(
     Effect.all([getRefreshInterval, Ref.get(recheckDeadlineRef), Clock.currentTimeMillis]).pipe(
-      Effect.flatMap(([configuredInterval, recheckDeadline, now]) =>
+      Effect.flatMap(([configuredInterval, pendingDeadline, now]) =>
         Effect.gen(function* () {
           const configuredIntervalMs = Duration.toMillis(
             Duration.fromInputUnsafe(configuredInterval),
           );
+          const recheckDeadline = configuredIntervalMs > 0 ? pendingDeadline : null;
           const intervalDelayMs =
             configuredIntervalMs > 0
               ? Duration.toMillis(yield* nextAlignedRefreshDelay(configuredInterval, now))
@@ -622,10 +632,13 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
                       )
                         return;
                       yield* Ref.set(skippedPeriodicBoundaryRef, false);
-                      const retryPending = currentDeadline !== null;
-                      yield* refreshOnInterval(!retryPending).pipe(
+                      yield* refreshOnInterval(currentDeadline === null).pipe(
                         Effect.tap(() =>
-                          retryPending ? Ref.set(recheckDeadlineRef, null) : Effect.void,
+                          currentDeadline !== null
+                            ? Ref.update(recheckDeadlineRef, (current) =>
+                                current === currentDeadline ? null : current,
+                              )
+                            : Effect.void,
                         ),
                       );
                     }),
@@ -639,7 +652,9 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
                   Clock.currentTimeMillis.pipe(
                     Effect.flatMap((failedAt) =>
                       Ref.update(recheckDeadlineRef, (current) =>
-                        current === null ? null : failedAt + FAILED_CHECK_RECHECK_DELAY_MS,
+                        current === recheckDeadline
+                          ? failedAt + FAILED_CHECK_RECHECK_DELAY_MS
+                          : current,
                       ),
                     ),
                     Effect.andThen(Effect.failCause(cause)),
