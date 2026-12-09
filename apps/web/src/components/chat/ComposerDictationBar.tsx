@@ -49,7 +49,7 @@ export function ComposerDictationBar(props: {
           props.className,
         )}
       >
-        <span className="truncate">{state.error ?? gt("Dictation error")}</span>
+        <span className="truncate">{state.error ?? gt`Dictation error`}</span>
         <div className="flex items-center gap-1 shrink-0">
           {state.errorAction === "settings" ? (
             <button
@@ -82,7 +82,7 @@ export function ComposerDictationBar(props: {
                   type="button"
                   onClick={cancel}
                   className="p-1 rounded hover:bg-destructive/20 text-destructive/80 hover:text-destructive transition-colors"
-                  aria-label={gt("Dismiss")}
+                  aria-label={gt`Dismiss`}
                 >
                   <XIcon className="size-3.5" />
                 </button>
@@ -121,7 +121,7 @@ export function ComposerDictationBar(props: {
                 type="button"
                 onClick={cancel}
                 className="flex items-center gap-1 px-2 py-1 rounded hover:bg-muted/60 text-muted-foreground hover:text-foreground transition-colors"
-                aria-label={gt("Cancel (Escape)")}
+                aria-label={gt`Cancel (Escape)`}
               >
                 <XIcon className="size-3.5" />
                 <span>
@@ -147,7 +147,7 @@ export function ComposerDictationBar(props: {
                     "flex items-center gap-1 px-2 py-1 rounded bg-primary text-primary-foreground font-medium shadow-xs transition-colors",
                     !presentation.confirmationEnabled && "opacity-50 cursor-not-allowed",
                   )}
-                  aria-label={gt("Done (Enter)")}
+                  aria-label={gt`Done (Enter)`}
                 >
                   <CheckIcon className="size-3.5" />
                   <span>
@@ -183,7 +183,7 @@ export function ComposerDictationButton(props: {
             size="icon-sm"
             disabled={props.disabled}
             data-composer-action="dictate"
-            aria-label={gt("Dictate (Mod+Shift+D)")}
+            aria-label={gt`Dictate (Mod+Shift+D)`}
             onPointerDown={(event) => event.preventDefault()}
             onClick={props.onClick}
             className={props.className}

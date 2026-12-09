@@ -294,63 +294,25 @@ export function ComposerTokenUsage({
       ? null
       : contextWindow.maxTokens == null
         ? contextWindow.remainingTokens == null
-          ? gt("Context window: {used} tokens in use.", {
-              used: formatTokens(contextWindow.usedTokens),
-            })
-          : gt("Context window: {used} tokens in use. {remaining} tokens remaining.", {
-              used: formatTokens(contextWindow.usedTokens),
-              remaining: formatTokens(contextWindow.remainingTokens),
-            })
+          ? gt`Context window: ${{ used: formatTokens(contextWindow.usedTokens) }} tokens in use.`
+          : gt`Context window: ${{ used: formatTokens(contextWindow.usedTokens) }} tokens in use. ${{ remaining: formatTokens(contextWindow.remainingTokens) }} tokens remaining.`
         : contextWindow.remainingTokens == null
-          ? gt("Context window: {used} of {max} tokens in use.", {
-              used: formatTokens(contextWindow.usedTokens),
-              max: formatTokens(contextWindow.maxTokens),
-            })
-          : gt("Context window: {used} of {max} tokens in use. {remaining} tokens remaining.", {
-              used: formatTokens(contextWindow.usedTokens),
-              max: formatTokens(contextWindow.maxTokens),
-              remaining: formatTokens(contextWindow.remainingTokens),
-            });
+          ? gt`Context window: ${{ used: formatTokens(contextWindow.usedTokens) }} of ${{ max: formatTokens(contextWindow.maxTokens) }} tokens in use.`
+          : gt`Context window: ${{ used: formatTokens(contextWindow.usedTokens) }} of ${{ max: formatTokens(contextWindow.maxTokens) }} tokens in use. ${{ remaining: formatTokens(contextWindow.remainingTokens) }} tokens remaining.`;
   const totalsDescription =
     reportedResponses > 0
-      ? gt(
-          "{label} tokens: {input} input and {output} output. Totals cover {count} reported main-agent {response}.",
-          {
-            label: totalsLabel,
-            input: formatTokens(totals?.inputTokens ?? null),
-            output: formatTokens(totals?.outputTokens ?? null),
-            count: reportedResponses,
-            response: reportedResponses === 1 ? m(msg("response")) : m(msg("responses")),
-          },
-        )
-      : gt(
-          "{label} tokens: {input} input and {output} output. Counts from the latest provider snapshot.",
-          {
-            label: totalsLabel,
-            input: formatTokens(totals?.inputTokens ?? null),
-            output: formatTokens(totals?.outputTokens ?? null),
-          },
-        );
+      ? gt`${{ label: totalsLabel }} tokens: ${{ input: formatTokens(totals?.inputTokens ?? null) }} input and ${{ output: formatTokens(totals?.outputTokens ?? null) }} output. Totals cover ${{ count: reportedResponses }} reported main-agent ${{ response: reportedResponses === 1 ? m(msg("response")) : m(msg("responses")) }}.`
+      : gt`${{ label: totalsLabel }} tokens: ${{ input: formatTokens(totals?.inputTokens ?? null) }} input and ${{ output: formatTokens(totals?.outputTokens ?? null) }} output. Counts from the latest provider snapshot.`;
   const contextSummary =
     contextWindow === null
       ? null
       : contextWindow.maxTokens == null
         ? contextWindow.remainingTokens == null
-          ? gt("{used} tokens used", { used: formatTokens(contextWindow.usedTokens) })
-          : gt("{used} tokens used · {remaining} remaining", {
-              used: formatTokens(contextWindow.usedTokens),
-              remaining: compact(contextWindow.remainingTokens),
-            })
+          ? gt`${{ used: formatTokens(contextWindow.usedTokens) }} tokens used`
+          : gt`${{ used: formatTokens(contextWindow.usedTokens) }} tokens used · ${{ remaining: compact(contextWindow.remainingTokens) }} remaining`
         : contextWindow.remainingTokens == null
-          ? gt("{used} / {max} tokens", {
-              used: formatTokens(contextWindow.usedTokens),
-              max: formatTokens(contextWindow.maxTokens),
-            })
-          : gt("{used} / {max} tokens · {remaining} remaining", {
-              used: formatTokens(contextWindow.usedTokens),
-              max: formatTokens(contextWindow.maxTokens),
-              remaining: compact(contextWindow.remainingTokens),
-            });
+          ? gt`${{ used: formatTokens(contextWindow.usedTokens) }} / ${{ max: formatTokens(contextWindow.maxTokens) }} tokens`
+          : gt`${{ used: formatTokens(contextWindow.usedTokens) }} / ${{ max: formatTokens(contextWindow.maxTokens) }} tokens · ${{ remaining: compact(contextWindow.remainingTokens) }} remaining`;
   const costLabel =
     cost == null
       ? null
@@ -363,7 +325,7 @@ export function ComposerTokenUsage({
       className="@container/composer-usage relative mx-auto min-w-0 max-w-(--chat-content-max-width) rounded-xl bg-background px-3 pt-2 sm:px-4"
       data-chat-composer-token-usage="true"
       role="region"
-      aria-label={gt("Generation telemetry")}
+      aria-label={gt`Generation telemetry`}
     >
       <Collapsible>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-2xs leading-4 text-muted-foreground tabular-nums">
@@ -421,10 +383,7 @@ export function ComposerTokenUsage({
           </TelemetryMetric>
           {cacheHit === null ? null : (
             <TelemetryMetric
-              description={gt(
-                "{count} input tokens read from cache. Cache hit is the share of reported input reused from cache.",
-                { count: formatTokens(totals?.cachedInputTokens ?? null) },
-              )}
+              description={gt`${{ count: formatTokens(totals?.cachedInputTokens ?? null) }} input tokens read from cache. Cache hit is the share of reported input reused from cache.`}
             >
               <T>Cached</T>
               <span className="font-medium text-secondary-label">{Math.round(cacheHit)}%</span>
@@ -432,9 +391,7 @@ export function ComposerTokenUsage({
           )}
           {outputRate === null ? null : (
             <TelemetryMetric
-              description={gt(
-                "Average output tokens per second over the latest turn. Elapsed time includes tool calls and pauses.",
-              )}
+              description={gt`Average output tokens per second over the latest turn. Elapsed time includes tool calls and pauses.`}
             >
               <GaugeIcon className="size-3" aria-hidden />
               <T>Avg. output</T>
@@ -444,7 +401,7 @@ export function ComposerTokenUsage({
             </TelemetryMetric>
           )}
           {costLabel === null ? null : (
-            <TelemetryMetric description={gt("Cost reported by the provider.")}>
+            <TelemetryMetric description={gt`Cost reported by the provider.`}>
               <T>Cost</T>
               <span className="font-medium text-secondary-label">{costLabel}</span>
             </TelemetryMetric>
@@ -473,7 +430,7 @@ export function ComposerTokenUsage({
             <div className="grid min-w-0 grid-cols-1 gap-4 @lg/composer-usage:grid-cols-2">
               {latestTurn !== null && latestUsage !== null ? (
                 <UsageLine
-                  label={latestTurnIsRunning ? gt("Current response") : gt("Last response")}
+                  label={latestTurnIsRunning ? gt`Current response` : gt`Last response`}
                   usage={latestUsage}
                   outputRate={outputRate}
                   durationMs={durationMs}
@@ -485,10 +442,7 @@ export function ComposerTokenUsage({
               )}
               {reportedResponses > 0 ? (
                 <UsageLine
-                  label={gt("Thread total · {count} {response}", {
-                    count: reportedResponses,
-                    response: reportedResponses === 1 ? m(msg("response")) : m(msg("responses")),
-                  })}
+                  label={gt`Thread total · ${{ count: reportedResponses }} ${{ response: reportedResponses === 1 ? m(msg("response")) : m(msg("responses")) }}`}
                   usage={threadTotals}
                 />
               ) : null}

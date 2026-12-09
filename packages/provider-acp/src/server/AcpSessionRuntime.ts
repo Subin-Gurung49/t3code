@@ -162,6 +162,8 @@ export interface AcpSessionRuntimeOptions {
   ) => Effect.Effect<void, never>;
   readonly acpMcpServers?: ReadonlyArray<EffectAcpSchema.McpServer>;
   readonly httpMcpServers?: ReadonlyArray<EffectAcpSchema.McpServer>;
+  /** Only for dedicated first-party flavors whose agent takes HTTP MCP servers without advertising them. */
+  readonly acceptsUnadvertisedHttpMcp?: boolean;
   readonly requestLogger?: (event: AcpSessionRequestLogEvent) => Effect.Effect<void, never>;
   readonly protocolLogging?: {
     readonly logIncoming?: boolean;
@@ -249,7 +251,7 @@ export function parseUnifiedCgroupPath(contents: string): string | undefined {
   return matches.length === 1 ? matches[0]![1] : undefined;
 }
 
-export function isSafeCgroupPath(value: string): boolean {
+function isSafeCgroupPath(value: string): boolean {
   return (
     value.startsWith("/") &&
     !value.includes("(deleted)") &&
@@ -257,7 +259,7 @@ export function isSafeCgroupPath(value: string): boolean {
   );
 }
 
-export function parseCgroup2Mounts(
+function parseCgroup2Mounts(
   contents: string,
 ): ReadonlyArray<{ readonly mountPoint: string; readonly root: string }> {
   const mounts: Array<{ readonly mountPoint: string; readonly root: string }> = [];
@@ -307,7 +309,7 @@ export function wrapCommandForLinuxCgroup(
   };
 }
 
-export function resolveLinuxCgroupTargetCommand(
+function resolveLinuxCgroupTargetCommand(
   command: string,
   cwd: string,
   environment: NodeJS.ProcessEnv,
@@ -363,7 +365,7 @@ function defaultReadCgroupPopulated(siblingPath: string): "0" | "1" | undefined 
   return state === "0" || state === "1" ? state : undefined;
 }
 
-export function sweepStaleLinuxCgroupSiblings(
+function sweepStaleLinuxCgroupSiblings(
   parentPath: string,
   options: SweepStaleLinuxCgroupSiblingsOptions = {},
 ): void {
@@ -458,7 +460,7 @@ function tryCreateLinuxCgroupLease(
   };
 }
 
-export function makeLinuxCgroupController(): AcpLinuxCgroupController {
+function makeLinuxCgroupController(): AcpLinuxCgroupController {
   return {
     create: () => {
       let currentRelative: string | undefined;
@@ -492,7 +494,7 @@ const wallClock = Clock.Clock.defaultValue();
 const withWallClock = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
   Effect.provideService(effect, Clock.Clock, wallClock);
 
-export function terminateLinuxCgroupLease(
+function terminateLinuxCgroupLease(
   lease: AcpLinuxCgroupLease,
 ): Effect.Effect<void, AcpProcessGroupTerminationError> {
   const failure = (name: string, cause: unknown) =>
@@ -652,7 +654,7 @@ function makeLinuxProcessTreeController(): AcpPosixProcessTreeController {
   };
 }
 
-export function observePosixOwnershipLedger(input: {
+function observePosixOwnershipLedger(input: {
   readonly childQueues: Map<number, Array<number>>;
   readonly controller: AcpPosixProcessTreeController;
   readonly frontier: Map<number, AcpOwnedPosixProcess>;
@@ -810,7 +812,7 @@ function processDepth(
   return depth;
 }
 
-export function capturePosixOwnershipLedger(input: {
+function capturePosixOwnershipLedger(input: {
   readonly controller: AcpPosixProcessTreeController;
   readonly ledger: Map<string, AcpOwnedPosixProcess>;
   readonly root?: AcpPosixOwnershipRoot;
@@ -1103,6 +1105,13 @@ function isAcpAuthenticationRequired(error: EffectAcpErrors.AcpError): boolean {
   return error._tag === "AcpRequestError" && error.code === -32000;
 }
 
+export const acceptsHttpMcpServers = (
+  initializeResult: EffectAcpSchema.InitializeResponse,
+  acceptsUnadvertisedHttpMcp?: boolean,
+): boolean =>
+  initializeResult.agentCapabilities?.mcpCapabilities?.http === true ||
+  acceptsUnadvertisedHttpMcp === true;
+
 export interface AcpSessionRuntimeStartResult {
   readonly sessionId: string;
   readonly initializeResult: EffectAcpSchema.InitializeResponse;
@@ -1112,6 +1121,7 @@ export interface AcpSessionRuntimeStartResult {
     | EffectAcpSchema.NewSessionResponse
     | EffectAcpSchema.ResumeSessionResponse;
   readonly modelConfigId: string | undefined;
+  readonly acceptsHttpMcpServers?: boolean;
 }
 
 export interface AcpSessionActivationOptions {
@@ -1173,6 +1183,10 @@ export class AcpSessionRuntime extends Context.Service<
     readonly getConfigOptions: Effect.Effect<ReadonlyArray<EffectAcpSchema.SessionConfigOption>>;
     /** The current configuration options, then each later change. */
     readonly configOptionChanges: Stream.Stream<ReadonlyArray<EffectAcpSchema.SessionConfigOption>>;
+    /** Opens another session on the running connection; the agent process stays up. */
+    readonly newSession: (
+      options?: AcpSessionActivationOptions,
+    ) => Effect.Effect<AcpSessionRuntimeStartResult, EffectAcpErrors.AcpError>;
     readonly loadSession: (
       sessionId: string,
       options?: AcpSessionActivationOptions,
@@ -1466,6 +1480,15 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
     logRequest({ method, payload, status: "started" }).pipe(
       Effect.flatMap(() =>
         (options.onStderr ? Effect.raceFirst(effect, Deferred.await(stderrFailure)) : effect).pipe(
+          // Termination closes the runtime scope, and the RPC client interrupts pending requests
+          // when that close beats its delivery of the termination error.
+          Effect.catchCauseIf(Cause.hasInterruptsOnly, (cause) =>
+            Ref.get(terminationErrorRef).pipe(
+              Effect.flatMap(
+                Option.match({ onNone: () => Effect.failCause(cause), onSome: Effect.fail }),
+              ),
+            ),
+          ),
           Effect.catch((error) =>
             enrichProcessExitWithStderr(error).pipe(Effect.flatMap(Effect.fail)),
           ),
@@ -1580,6 +1603,8 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
           ? {}
           : { detached: options.ownDetachedProcessGroup && hostPlatform !== "win32" }),
         shell: containedSpawnCommand.shell,
+        // Without it, closing the runtime waits forever on an agent that ignores SIGTERM.
+        forceKillAfter: "5 seconds",
       }),
     )
     .pipe(
@@ -1812,6 +1837,8 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
 
   // Counts applied `config_option_update`s; see setConfigOption.
   const configOptionUpdates = yield* Ref.make(0);
+  // The spawn already resumed this session once; any later resume must reach the agent again.
+  let spawnResumeAdopted = false;
   const detachedSessionUpdates = new Map<
     string,
     (notification: EffectAcpSchema.SessionNotification) => Effect.Effect<void>
@@ -2077,6 +2104,10 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
       initializeResult: current.initializeResult,
       sessionSetupResult,
       modelConfigId: nextModelConfigId,
+      acceptsHttpMcpServers: acceptsHttpMcpServers(
+        current.initializeResult,
+        options.acceptsUnadvertisedHttpMcp,
+      ),
     } satisfies AcpStartedState;
     yield* Ref.set(toolCallsRef, new Map());
     yield* Ref.set(assistantSegmentRef, { nextSegmentIndex: 0 });
@@ -2518,7 +2549,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
           : (activationOptions?.mcpServers ?? options.mcpServers ?? []);
     // Stdio is the only transport every agent must accept; an agent that
     // does not advertise http rejects the whole session over one entry.
-    return mcpCapabilities?.http === true
+    return acceptsHttpMcpServers(initializeResult, options.acceptsUnadvertisedHttpMcp)
       ? selected
       : selected.filter((server) => !("type" in server) || server.type !== "http");
   };
@@ -2670,6 +2701,10 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
       initializeResult,
       sessionSetupResult,
       modelConfigId: extractModelConfigId(sessionSetupResult),
+      acceptsHttpMcpServers: acceptsHttpMcpServers(
+        initializeResult,
+        options.acceptsUnadvertisedHttpMcp,
+      ),
     } satisfies AcpStartedState;
     return nextState;
   });
@@ -2844,6 +2879,23 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
     getModeState: Ref.get(modeStateRef),
     getConfigOptions: SubscriptionRef.get(configOptionsRef),
     configOptionChanges: SubscriptionRef.changes(configOptionsRef),
+    newSession: (activationOptions) =>
+      start.pipe(
+        Effect.tap(() => cancelLateSessionLoad),
+        Effect.flatMap((started) => {
+          const requestPayload = {
+            cwd: options.cwd,
+            ...sessionSetupFields(started.initializeResult),
+            mcpServers: sessionMcpServers(started.initializeResult, activationOptions),
+          } satisfies EffectAcpSchema.NewSessionRequest;
+          return runLoggedRequest(
+            "session/new",
+            requestPayload,
+            acp.agent.createSession(requestPayload),
+          );
+        }),
+        Effect.flatMap((response) => adoptSession(response.sessionId, response)),
+      ),
     loadSession: (sessionId, activationOptions) =>
       start.pipe(
         Effect.flatMap((started) => {
@@ -2863,10 +2915,12 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
         Effect.tap(() => cancelLateSessionLoad),
         Effect.flatMap((started) => {
           if (
+            !spawnResumeAdopted &&
             started.sessionId === sessionId &&
             options.resumeSessionId === sessionId &&
             options.resumeMethod === "resume"
           ) {
+            spawnResumeAdopted = true;
             return Effect.succeed(started);
           }
           const requestPayload = {
@@ -3241,19 +3295,22 @@ const handleSessionUpdate =
     }
     const parsed = parseSessionUpdateEvent(params);
     const modeId = parsed.modeId;
-    if (modeId) {
+    if (modeId !== undefined) {
       yield* Ref.update(modeStateRef, (current) =>
         current === undefined ? current : updateModeState(current, modeId),
       );
       // A mode-only update would otherwise leave the mode option showing the old mode.
       const configOptions = yield* SubscriptionRef.get(configOptionsRef);
       const isStaleMode = (option: (typeof configOptions)[number]) =>
-        option.category === "mode" && option.type === "select" && option.currentValue !== modeId;
+        option.category === "mode" &&
+        option.type === "select" &&
+        option.currentValue !== modeId &&
+        (modeId !== "" || collectSessionConfigOptionValues(option).includes(""));
       if (configOptions.some(isStaleMode)) {
         yield* SubscriptionRef.set(
           configOptionsRef,
           configOptions.map((option) =>
-            option.category === "mode" && option.type === "select"
+            option.type === "select" && isStaleMode(option)
               ? { ...option, currentValue: modeId }
               : option,
           ),

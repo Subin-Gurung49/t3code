@@ -26,7 +26,7 @@ export function ComposerPolishBar(props: {
           props.className,
         )}
       >
-        <span className="truncate">{state.error ?? gt("Prompt polish failed.")}</span>
+        <span className="truncate">{state.error ?? gt`Prompt polish failed.`}</span>
         <div className="flex items-center gap-1 shrink-0">
           <Tooltip>
             <TooltipTrigger
@@ -35,7 +35,7 @@ export function ComposerPolishBar(props: {
                   type="button"
                   onClick={dismissError}
                   className="p-1 rounded hover:bg-destructive/20 text-destructive/80 hover:text-destructive transition-colors"
-                  aria-label={gt("Dismiss")}
+                  aria-label={gt`Dismiss`}
                 >
                   <XIcon className="size-3.5" />
                 </button>
@@ -68,7 +68,7 @@ export function ComposerPolishBar(props: {
           type="button"
           onClick={cancel}
           className="flex items-center gap-1 px-2 py-0.5 rounded hover:bg-muted/60 text-muted-foreground hover:text-foreground transition-colors"
-          aria-label={gt("Cancel")}
+          aria-label={gt`Cancel`}
         >
           <XIcon className="size-3.5" />
           <span>
@@ -157,7 +157,7 @@ export function ComposerPolishButton(props: {
             size="icon-sm"
             disabled={props.disabled || props.isBusy}
             data-composer-action="polish"
-            aria-label={gt("Polish prompt")}
+            aria-label={gt`Polish prompt`}
             onPointerDown={(event) => event.preventDefault()}
             onClick={props.onClick}
             className={props.className}

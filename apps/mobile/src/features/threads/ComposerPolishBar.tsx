@@ -12,7 +12,7 @@ export function ComposerPolishButton(props: {
   readonly onPress: () => void;
 }) {
   const gt = useGT();
-  const accessibilityLabel = props.isBusy ? gt("Polishing prompt") : gt("Polish prompt");
+  const accessibilityLabel = props.isBusy ? gt`Polishing prompt` : gt`Polish prompt`;
   return (
     <Pressable
       accessibilityLabel={accessibilityLabel}
@@ -47,10 +47,10 @@ export function ComposerPolishBar(props: {
     return (
       <View className="mx-3 mb-2 flex-row items-center gap-2 rounded-xl border border-danger-border bg-danger/10 px-3 py-2">
         <Text accessibilityRole="alert" className="min-w-0 flex-1 text-xs text-danger-foreground">
-          {state.error ?? gt("Prompt polish failed.")}
+          {state.error ?? gt`Prompt polish failed.`}
         </Text>
         <Pressable
-          accessibilityLabel={gt("Dismiss")}
+          accessibilityLabel={gt`Dismiss`}
           accessibilityRole="button"
           className="size-8 items-center justify-center active:opacity-70"
           hitSlop={8}
@@ -74,7 +74,7 @@ export function ComposerPolishBar(props: {
         <Text accessibilityLiveRegion="polite" className="min-w-0 flex-1 text-xs text-foreground">
           <T>Polishing draft…</T>
         </Text>
-        <Button label={gt("Cancel")} size="compact" tone="text" onPress={props.onCancel} />
+        <Button label={gt`Cancel`} size="compact" tone="text" onPress={props.onCancel} />
       </View>
     );
   }
@@ -92,9 +92,9 @@ export function ComposerPolishBar(props: {
           <Text className="min-w-0 flex-1 text-xs font-t3-medium text-primary">
             <T>Prompt polish preview</T>
           </Text>
-          <Button label={gt("Cancel")} size="compact" tone="text" onPress={props.onCancel} />
+          <Button label={gt`Cancel`} size="compact" tone="text" onPress={props.onCancel} />
           <Button
-            label={gt("Apply")}
+            label={gt`Apply`}
             size="compact"
             tone="primary"
             disabled={props.disabled}
@@ -120,7 +120,7 @@ export function ComposerPolishBar(props: {
           <T>Prompt polished. Original draft preserved.</T>
         </Text>
         <Button
-          label={gt("Restore original")}
+          label={gt`Restore original`}
           icon="arrow.uturn.backward"
           size="compact"
           tone="text"

@@ -97,13 +97,11 @@ export function AntigravityPromptSuggestionModelRow() {
       serverScoped
       settingKeys={["antigravityPromptSuggestionModelSelection"]}
       {...setting("antigravity-suggestion-model")}
-      description={gt(
-        "Writes next prompts with a text-generation model. Antigravity uses it instead of spending its own quota, and Claude uses it after turns where Claude Code doesn't suggest one. Requires an authenticated ChatGPT Codex account or an OpenCode Go model.",
-      )}
+      description={gt`Writes next prompts with a text-generation model. Antigravity uses it instead of spending its own quota, and Claude uses it after turns where Claude Code doesn't suggest one. Requires an authenticated ChatGPT Codex account or an OpenCode Go model.`}
       resetAction={
         selection !== null || mixed ? (
           <SettingResetButton
-            ariaLabel={gt("Use the thread's model for suggestions")}
+            ariaLabel={gt`Use the thread's model for suggestions`}
             onClick={() => updateSettings({ antigravityPromptSuggestionModelSelection: null })}
           />
         ) : null
@@ -123,13 +121,13 @@ export function AntigravityPromptSuggestionModelRow() {
             modelOptionsByInstance={modelOptionsByInstance}
             triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
             {...(mixed
-              ? { triggerLabel: gt("Mixed") }
+              ? { triggerLabel: gt`Mixed` }
               : selection === null
-                ? { triggerLabel: gt("Thread's model") }
+                ? { triggerLabel: gt`Thread's model` }
                 : {})}
             getModelDisabledReason={disabledReason}
             defaultOption={{
-              label: gt("Thread's model"),
+              label: gt`Thread's model`,
               selected: selection === null,
               onSelect: () => updateSettings({ antigravityPromptSuggestionModelSelection: null }),
             }}
@@ -148,7 +146,7 @@ export function AntigravityPromptSuggestionModelRow() {
               if (reason) {
                 toastManager.add({
                   type: "error",
-                  title: gt("Suggestion model not saved"),
+                  title: gt`Suggestion model not saved`,
                   description: reason,
                 });
                 return;

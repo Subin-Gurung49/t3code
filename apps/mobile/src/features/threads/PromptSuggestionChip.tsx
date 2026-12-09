@@ -15,10 +15,8 @@ export function PromptSuggestionChip(props: {
     <View className="flex-row items-center gap-2 px-[14px] pb-2 pt-1">
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={gt("Use suggested prompt: {suggestion}", {
-          suggestion: props.suggestion,
-        })}
-        accessibilityHint={gt("Fills the composer with the predicted next message")}
+        accessibilityLabel={gt`Use suggested prompt: ${{ suggestion: props.suggestion }}`}
+        accessibilityHint={gt`Fills the composer with the predicted next message`}
         disabled={props.disabled}
         className="min-w-0 flex-1 flex-row items-center gap-2 rounded-2xl bg-subtle px-3 py-2 active:opacity-70"
         onPress={props.onAccept}
@@ -35,7 +33,7 @@ export function PromptSuggestionChip(props: {
       </Pressable>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={gt("Dismiss suggested prompt")}
+        accessibilityLabel={gt`Dismiss suggested prompt`}
         disabled={props.disabled}
         className="shrink-0 rounded-full bg-subtle px-2.5 py-2 active:opacity-70"
         onPress={props.onDismiss}

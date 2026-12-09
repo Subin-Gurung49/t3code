@@ -45,7 +45,7 @@ function AccountIdentity({ account }: { readonly account: LimitAccount }) {
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={revealed ? gt("Hide account email") : gt("Reveal account email")}
+        accessibilityLabel={revealed ? gt`Hide account email` : gt`Reveal account email`}
         onPress={() => setRevealed((value) => !value)}
         className="self-start active:opacity-60"
       >
@@ -149,8 +149,8 @@ function PaceLine({
       : Math.abs(delta) < 0.5
         ? m(msg("On pace"))
         : delta > 0
-          ? m(msg("Over pace by {percent}%", { percent: Math.abs(delta).toFixed(1) }))
-          : m(msg("Under pace by {percent}%", { percent: Math.abs(delta).toFixed(1) }));
+          ? m(msg`Over pace by ${{ percent: Math.abs(delta).toFixed(1) }}%`)
+          : m(msg`Under pace by ${{ percent: Math.abs(delta).toFixed(1) }}%`);
   const paceClassName =
     delta === null || Math.abs(delta) < 0.5
       ? "text-foreground-muted"
@@ -177,8 +177,8 @@ function PaceLine({
       ) : null}
       <Text className="ml-auto text-3xs tabular-nums text-foreground-muted">
         {pace.dailyPercent === null
-          ? m(msg("{percent}% left", { percent: pace.remainingPercent.toFixed(1) }))
-          : m(msg("{percent}% / day left", { percent: pace.dailyPercent.toFixed(1) }))}
+          ? m(msg`${{ percent: pace.remainingPercent.toFixed(1) }}% left`)
+          : m(msg`${{ percent: pace.dailyPercent.toFixed(1) }}% / day left`)}
       </Text>
     </View>
   );
@@ -217,10 +217,7 @@ function AccountQuotaCard({
 
   return (
     <View
-      accessibilityLabel={gt("{name} {scope}", {
-        name,
-        scope: isAntigravity ? gt("usage limits") : period.toLowerCase(),
-      })}
+      accessibilityLabel={gt`${{ name }} ${{ scope: isAntigravity ? gt`usage limits` : period.toLowerCase() }}`}
       className="gap-1.5 px-3.5 py-3"
     >
       <View className="flex-row flex-wrap items-center gap-x-1.5 gap-y-0.5">
@@ -239,10 +236,10 @@ function AccountQuotaCard({
           >
             <T>DeepSeek ·</T>{" "}
             {pricing === "peak"
-              ? gt("Peak")
+              ? gt`Peak`
               : pricing === "off-peak"
-                ? gt("Off-peak")
-                : gt("Check pricing")}
+                ? gt`Off-peak`
+                : gt`Check pricing`}
           </Text>
         ) : null}
         {showIdentity ? <AccountIdentity account={account} /> : null}

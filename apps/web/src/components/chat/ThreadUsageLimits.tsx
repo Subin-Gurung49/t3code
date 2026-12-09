@@ -67,21 +67,13 @@ function DeepSeekPricingStatus({ now }: { readonly now: number }) {
       >
         <T>DeepSeek ·</T>{" "}
         <span className={color}>
-          {period === "peak"
-            ? gt("Peak")
-            : period === "off-peak"
-              ? gt("Off-peak")
-              : gt("Check pricing")}
+          {period === "peak" ? gt`Peak` : period === "off-peak" ? gt`Off-peak` : gt`Check pricing`}
         </span>
       </TooltipTrigger>
       <TooltipPopup side="left">
         {period === null
-          ? gt(
-              "Confirm current pricing: the Chinese public holiday calendar for this year is not available.",
-            )
-          : gt(
-              "Peak: Mon–Fri, 01:00–04:00 and 06:00–10:00 UTC. Other hours, weekends and Chinese public holidays are off-peak.",
-            )}
+          ? gt`Confirm current pricing: the Chinese public holiday calendar for this year is not available.`
+          : gt`Peak: Mon–Fri, 01:00–04:00 and 06:00–10:00 UTC. Other hours, weekends and Chinese public holidays are off-peak.`}
       </TooltipPopup>
     </Tooltip>
   );
@@ -120,7 +112,7 @@ function QuotaRow({
       <span className="min-w-0 break-words text-2xs leading-4 text-secondary-label">{label}</span>
       <div
         role="progressbar"
-        aria-label={gt("{name} {window} {value}", { name, window: label, value: valueLabel })}
+        aria-label={gt`${{ name }} ${{ window: label }} ${{ value: valueLabel }}`}
         aria-valuenow={percent}
         aria-valuemin={0}
         aria-valuemax={100}
@@ -161,10 +153,7 @@ function QuotaRow({
           </TooltipTrigger>
           <TooltipPopup side="left">
             {m(
-              msg("{window} resets {time}", {
-                window: windowLabel,
-                time: formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m),
-              }),
+              msg`${{ window: windowLabel }} resets ${{ time: formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m) }}`,
             )}
           </TooltipPopup>
         </Tooltip>
@@ -192,8 +181,8 @@ function PaceLine({
       : Math.abs(delta) < 0.5
         ? m(msg("On pace"))
         : delta > 0
-          ? m(msg("Over pace by {percent}%", { percent: Math.abs(delta).toFixed(1) }))
-          : m(msg("Under pace by {percent}%", { percent: Math.abs(delta).toFixed(1) }));
+          ? m(msg`Over pace by ${{ percent: Math.abs(delta).toFixed(1) }}%`)
+          : m(msg`Under pace by ${{ percent: Math.abs(delta).toFixed(1) }}%`);
   const paceColor =
     delta === null || Math.abs(delta) < 0.5
       ? "text-muted-foreground"
@@ -226,8 +215,8 @@ function PaceLine({
       ) : null}
       <span className="ml-auto text-muted-foreground">
         {pace.dailyPercent === null
-          ? m(msg("{percent}% left", { percent: pace.remainingPercent.toFixed(1) }))
-          : m(msg("{percent}% / day left", { percent: pace.dailyPercent.toFixed(1) }))}
+          ? m(msg`${{ percent: pace.remainingPercent.toFixed(1) }}% left`)
+          : m(msg`${{ percent: pace.dailyPercent.toFixed(1) }}% / day left`)}
       </span>
     </div>
   );
@@ -266,10 +255,7 @@ function AccountQuotaCard({
 
   return (
     <section
-      aria-label={gt("{name} {scope}", {
-        name,
-        scope: isAntigravity ? gt("usage limits") : period.toLowerCase(),
-      })}
+      aria-label={gt`${{ name }} ${{ scope: isAntigravity ? gt`usage limits` : period.toLowerCase() }}`}
       className="flex min-w-0 flex-col gap-1.5 px-3 py-2.5"
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
@@ -288,9 +274,9 @@ function AccountQuotaCard({
         {showIdentity && account.email ? (
           <RedactedSensitiveText
             value={account.email}
-            ariaLabel={gt("Toggle account email visibility")}
-            revealTooltip={gt("Click to reveal account")}
-            hideTooltip={gt("Click to hide account")}
+            ariaLabel={gt`Toggle account email visibility`}
+            revealTooltip={gt`Click to reveal account`}
+            hideTooltip={gt`Click to hide account`}
             className="w-fit max-w-full truncate text-3xs text-muted-foreground"
           />
         ) : showIdentity && account.displayName ? (
@@ -381,7 +367,7 @@ export function ThreadUsageLimits({ environmentId }: { readonly environmentId: E
 
   return (
     <section
-      aria-label={gt("Usage limits")}
+      aria-label={gt`Usage limits`}
       data-thread-usage-limits
       className="flex min-w-0 flex-col gap-2"
     >
@@ -397,7 +383,7 @@ export function ThreadUsageLimits({ environmentId }: { readonly environmentId: E
                 <Button
                   variant="ghost-muted"
                   size="icon-xs"
-                  aria-label={gt("Refresh usage limits")}
+                  aria-label={gt`Refresh usage limits`}
                   aria-busy={isRefreshing}
                   disabled={refreshDisabled}
                   onClick={() => void refresh()}
@@ -407,7 +393,7 @@ export function ThreadUsageLimits({ environmentId }: { readonly environmentId: E
               }
             />
             <TooltipPopup side="top">
-              {isRefreshing ? gt("Refreshing usage limits…") : gt("Refresh usage limits")}
+              {isRefreshing ? gt`Refreshing usage limits…` : gt`Refresh usage limits`}
             </TooltipPopup>
           </Tooltip>
           <Button variant="ghost-muted" size="xs" render={<Link to="/usage" />}>
