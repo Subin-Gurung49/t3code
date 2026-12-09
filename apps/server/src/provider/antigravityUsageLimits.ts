@@ -375,12 +375,11 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     let projectId: string | undefined;
     if (!(yield* fs.exists(tokenPath))) {
       cached = undefined;
-      // Google account instances bypass the keyring, whose one entry every profile shares.
+      // Profile file tokens win; otherwise use the shared keyring entry the 1.5.x runtime
+      // itself authenticates from, even for Google accounts, whose profiles share that entry.
       const stored = (yield* fs.exists(cliTokenPath))
         ? yield* fs.readFileString(cliTokenPath)
-        : input.authMethod === "oauth-business"
-          ? yield* readKeyringSecret
-          : undefined;
+        : yield* readKeyringSecret;
       if (stored === undefined) {
         return makeUnavailableUsageLimits({
           checkedAt,

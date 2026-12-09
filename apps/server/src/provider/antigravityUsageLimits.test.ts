@@ -780,20 +780,28 @@ describe("Antigravity subscription limits", () => {
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
-  it.effect("reads a Gemini Enterprise keyring sign-in and reports when it has expired", () =>
+  it.effect("reads a keyring sign-in and reports when it has expired", () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(DateTime.toEpochMillis(DateTime.makeUnsafe("2026-10-09T12:00:00Z")));
       const keyringSecret = (expiry: string) =>
         JSON.stringify({ token: { access_token: "access-token", refresh_token: "r", expiry } });
-      // Google account instances keep their own sign-in; the shared entry belongs to another app.
+      // The 1.5.x runtime reads its Google sign-in from the shared keyring entry, so
+      // the probe must too; a profile file token still takes precedence when present.
       const personal = yield* fixture({
         missingToken: true,
+        userId: "google-user-1",
         keyringSecret: keyringSecret("2026-10-09T14:00:00Z"),
       });
-      expect((yield* personal.probe).unavailable?.message).toBe(
+      const personalLimits = yield* personal.probe;
+      expect(personalLimits.unavailable).toBeUndefined();
+      expect(personalLimits.windows).toHaveLength(4);
+      expect(personal.requests.some((request) => request.url.endsWith("/token"))).toBe(false);
+
+      const unsigned = yield* fixture({ missingToken: true });
+      expect((yield* unsigned.probe).unavailable?.message).toBe(
         "Sign in with Google to see Antigravity limits.",
       );
-      expect(personal.requests).toEqual([]);
+      expect(unsigned.requests).toEqual([]);
 
       const signedIn = yield* fixture({
         authMethod: "oauth-business",
