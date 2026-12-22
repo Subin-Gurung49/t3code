@@ -481,6 +481,10 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
     ).pipe(Effect.catch((error) => Effect.succeed({ ok: false, output: error.message })));
   const command = (name: string, args: ReadonlyArray<string>) => ({ name, run: vp(args) });
 
+  // Vendored references are ignored by the tools, but a refresh can exceed argv limits before they start.
+  const workspaceFiles = (paths: ReadonlyArray<string>) =>
+    paths.filter((file) => !file.startsWith(".repos/"));
+
   // Format changed files before taking the cache baseline and building the check plan so any
   // concurrent edit during formatting is still checked by every step before caching.
   let preResults: Array<{
@@ -489,7 +493,9 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
     readonly time: string;
   }> = [];
   if (input.format) {
-    const initialPresent = yield* Effect.filter(files, (file) => fs.exists(inRoot(file)));
+    const initialPresent = yield* Effect.filter(workspaceFiles(files), (file) =>
+      fs.exists(inRoot(file)),
+    );
     if (initialPresent.length > 0) {
       const formatted = yield* runSteps(
         [command("format", ["fmt", "--no-error-on-unmatched-pattern", ...initialPresent])],
@@ -508,7 +514,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
     }
   }
 
-  const present = yield* Effect.filter(files, (file) => fs.exists(inRoot(file)));
+  const present = yield* Effect.filter(workspaceFiles(files), (file) => fs.exists(inRoot(file)));
   const code = present.filter((file) => CODE.test(file));
   const packages = readWorkspace();
   const { affected, outputs } = decide(files, packages, false);
@@ -520,7 +526,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
   const tests = new Set(code.filter((file) => TEST.test(file)));
   const listings = new Map<string, ReadonlyArray<string>>();
   const presentCode = new Set(code);
-  const deletedSources = files.filter(
+  const deletedSources = workspaceFiles(files).filter(
     (file) => CODE.test(file) && !TEST.test(file) && !presentCode.has(file),
   );
   for (const file of [...code, ...deletedSources]) {

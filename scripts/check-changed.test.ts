@@ -400,6 +400,7 @@ it("--format formats changed files before running checks and caches the post-for
   using project = launcherFixture();
   project.write(project.source, "export const value = 2;\n");
 
+  project.write(".repos/reference/example.ts", "export const reference = true;\n");
   const formatted = project.run("", ["--format"], { FORMAT_REWRITE: "1" });
   expect(formatted.status, formatted.stdout + formatted.stderr).toBe(0);
   const fmtCalls = project.calls().filter(({ args }) => args[0] === "fmt");
