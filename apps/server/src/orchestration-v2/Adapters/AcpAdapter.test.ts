@@ -668,6 +668,40 @@ describe("AcpAdapter", () => {
       }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect("counts session-indexed subagents toward per-turn usage", () =>
+    Effect.gen(function* () {
+      const acp = yield* openAcpHarness({
+        flavor: {
+          extractSubagentUpdate: makeBgSubagentExtractor(() => "spawn", "child-session-usage"),
+        },
+        runtime: {
+          onPrompt: (_p, _o, ctrl) =>
+            ctrl
+              .emitSessionUpdate(
+                u.tc("tool-call-generic-1", "spawn_subagent", "other", "completed", {
+                  rawInput: { description: "child work", prompt: "child work" },
+                }),
+              )
+              .pipe(
+                Effect.as({
+                  ...END_TURN,
+                  usage: { inputTokens: 50, outputTokens: 10, totalTokens: 60 },
+                }),
+              ),
+        },
+      });
+      const { turn } = yield* acp.thread.turn("turn 1");
+      const id = yield* turn.providerTurnId;
+      const usage = acp
+        .eventsOf("provider_turn.updated")
+        .find((event) => event.providerTurn.id === id && event.providerTurn.status === "completed")
+        ?.providerTurn.turnTokenUsage;
+      assert.equal(usage?.hasSubagents, true);
+      assert.equal(usage?.inputTokens, 50);
+      assert.equal(usage?.outputTokens, 10);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect("fails an end_turn the outcome check rejects and restarts before the next turn", () =>
     Effect.gen(function* () {
       const checking = yield* Deferred.make<void>();
@@ -5104,6 +5138,68 @@ describe("AcpAdapter", () => {
           assert.isTrue(Exit.isFailure(exit));
           if (Exit.isFailure(exit)) assert.include(Cause.pretty(exit.cause), "session is poisoned");
         }
+      }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect.each(["failed", "unacknowledged"] as const)(
+    "handles %s cancellation on a fresh runtime",
+    (cancellation) =>
+      Effect.gen(function* () {
+        const promptStarted = yield* Deferred.make<void>();
+        const cancelAttempted = yield* Deferred.make<void>();
+        let resumeCalls = 0;
+        const acp = yield* openAcpHarness({
+          flavor: { preferResumeSession: true },
+          runtime: (index) => ({
+            sessionId: SESSION_ID,
+            onPrompt:
+              index === 0
+                ? () =>
+                    Deferred.succeed(promptStarted, undefined).pipe(Effect.andThen(Effect.never))
+                : () => Effect.succeed(END_TURN),
+            onCancel: () =>
+              Deferred.succeed(cancelAttempted, undefined).pipe(
+                Effect.andThen(
+                  cancellation === "failed"
+                    ? Effect.fail(acpRequestError({ code: -32603, message: "cancel failed" }))
+                    : Effect.void,
+                ),
+              ),
+            onLoadSession: (id) => Effect.succeed(acpStartResult(id)),
+            onResumeSession: (id) => {
+              resumeCalls += 1;
+              return Effect.succeed(acpStartResult(id));
+            },
+          }),
+        });
+        const t1 = yield* acp.thread.startTurn("turn 1");
+        yield* Deferred.await(promptStarted);
+        const interrupt = yield* t1.interrupt().pipe(Effect.exit, Effect.forkScoped);
+        yield* Deferred.await(cancelAttempted);
+        yield* TestClock.adjust(cancellation === "failed" ? "2 seconds" : "10 seconds");
+        const result = yield* Fiber.join(interrupt);
+        assert.isTrue(Exit.isFailure(result));
+        if (Exit.isFailure(result)) {
+          assert.include(
+            Cause.pretty(result.cause),
+            cancellation === "failed" ? "cancel failed" : "did not confirm stopping turn",
+          );
+        }
+        if (cancellation === "unacknowledged") {
+          const nextStart = yield* acp.thread.startTurn("turn 2").pipe(Effect.exit);
+          assert.isTrue(Exit.isFailure(nextStart));
+          if (Exit.isFailure(nextStart)) {
+            assert.include(Cause.pretty(nextStart.cause), "is still active");
+          }
+          assert.equal(acp.spawnCount(), 1);
+          return;
+        }
+        assert.equal((yield* t1.awaitTerminal()).status, "interrupted");
+        const t2 = yield* acp.thread.startTurn("turn 2");
+        assert.equal((yield* t2.awaitTerminal()).status, "completed");
+        assert.equal(acp.spawnCount(), 2);
+        assert.equal(acp.runtimeInputs[1]?.resumeSessionId, SESSION_ID);
+        assert.equal(resumeCalls, 1);
       }).pipe(Effect.provide(layerTest)),
   );
 

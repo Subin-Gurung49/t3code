@@ -290,6 +290,11 @@ describe("OpenCode2Client usage limits", () => {
           "Most used model across Unknown spend on the individual Console budget",
         ],
       );
+      // November's reset date bills against October's 31-day calendar month.
+      assert.deepStrictEqual(
+        first?.windows.slice(0, 3).map((window) => window.windowDurationMins),
+        [300, 10080, 31 * 24 * 60],
+      );
       assert.deepStrictEqual(first?.windows[4]?.modelIds, ["opencode/a"]);
       assert.strictEqual(first?.windows[3]?.modelIds, undefined);
       assert.deepStrictEqual(first?.windows[3]?.providerIds, ["opencode", "console-custom"]);

@@ -11,8 +11,10 @@ them in two ways:
 
 `pnpm check:fork` guards both. It reads `scripts/fork-divergences.json` and
 checks a stable marker for each fork-only behavior. A missing marker fails; a
-`forbid` marker that comes back also fails. The check runs on every push and
-pull request and in `pnpm sync:upstream`.
+`forbid` marker that comes back also fails. Run it locally after every sync and
+before pushing. The `Fork Invariants` workflow is configured for pushes and
+pull requests, but do not rely on GitHub Actions firing; check that it is
+actually running before treating it as a safety net.
 `scripts/fork-divergences.test.ts` covers the checker itself.
 
 ## Rules
@@ -32,22 +34,41 @@ pull request and in `pnpm sync:upstream`.
 
 ## Sync procedure
 
+Start with a clean tree. `pnpm sync:upstream` freezes upstream, merges with
+`--no-commit`, enables zdiff3, runs the audit and checks, and stops before
+committing.
+
 ```bash
 pnpm sync:upstream
-# Resolve conflicts. rerere replays earlier resolutions.
+# If it exits with unresolved conflicts, resolve them keeping both behaviors:
+#   Taking upstream's version of a fork-touched file? Replay the fork hunks:
+#     git diff <merge-base> <pre-sync> -- <file> | git apply -3
+#   Upstream now owns the behavior? Update scripts/fork-divergences.json instead.
 pnpm install --frozen-lockfile
-vp run check:changed <pre-sync-fork-sha>
+node scripts/fork-sync-audit.ts
 pnpm check:fork
-git commit
+TMPDIR=/private/tmp vp run check:changed <pre-sync-fork-sha>
+# Run every surviving fork test file listed by the audit output.
+git commit -m "chore(sync): merge upstream/main (<upstream-sha>)"
 ```
 
+`fork-sync-audit.ts` compares the fork's contribution before and after the
+merge. It flags fork-touched files whose contribution shrank or disappeared,
+separates lines dropped from the merged tree from lines upstream absorbed, and
+reports deleted fork test files. It also lists the surviving fork test files to
+run. Every finding needs a disposition in the commit message: restored,
+upstream now owns it (update the manifest), or dropped on purpose. To audit a
+past merge, pass `--merge <merge-sha>`.
+
 `check:changed` only runs tests beside changed files. A fork-only row in an
-unchanged settings panel will not be tested, which is why `check:fork` runs
-separately. When a check fails, restore the fork behavior or update the
+unchanged settings panel or a fork test file in an untouched package will not
+be tested, which is why the manifest check and the audit's fork test list are
+both required. When a check fails, restore the fork behavior or update the
 manifest because upstream now owns it. Say which in the commit message.
 
 `git rerere` is enabled by `sync-upstream.sh`, so repeated conflict shapes reuse
-the earlier resolution. It is local state, not a substitute for the manifest.
+the earlier resolution. It is local state, not a substitute for the manifest or
+the audit.
 
 ## Adding an entry
 

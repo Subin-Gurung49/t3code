@@ -6,6 +6,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { antigravityQuotaGroups } from "@t3tools/shared/usageQuotaCards";
 
 import { makeAntigravityUsageProbe } from "./antigravityUsageLimits.ts";
 
@@ -147,6 +148,15 @@ describe("Antigravity usage limits", () => {
             usedPercent: 0,
             windowDurationMins: 300,
           },
+        ]);
+        expect(
+          antigravityQuotaGroups(limits.windows).map((group) => ({
+            label: group.label,
+            ids: group.windows.map((window) => window.id),
+          })),
+        ).toEqual([
+          { label: "Gemini", ids: ["gemini-5h", "gemini-weekly"] },
+          { label: "Claude & GPT (shared)", ids: ["3p-5h"] },
         ]);
       }).pipe(Effect.scoped),
     );

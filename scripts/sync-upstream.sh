@@ -10,6 +10,8 @@ cd "$ROOT_DIR"
 # Reuse earlier conflict resolutions on the next weekly sync.
 git config rerere.enabled true
 git config rerere.autoupdate true
+# Show the common base inside conflict hunks so fork and upstream changes stay distinct.
+git config merge.conflictStyle zdiff3
 
 TARGET_REF="${1:-upstream/main}"
 
@@ -63,8 +65,14 @@ if ! git merge --no-ff --no-commit "$RESOLVED_TARGET_SHA"; then
     echo ""
     echo "Please resolve conflicts in these files, then run:"
     echo "  pnpm install --frozen-lockfile"
-    echo "  vp run check:changed $PRE_SYNC_FORK_SHA"
+    echo "  node scripts/fork-sync-audit.ts"
     echo "  pnpm check:fork"
+    echo "  vp run check:changed $PRE_SYNC_FORK_SHA"
+    echo ""
+    echo "When you take upstream's version of a fork-touched file, replay the fork hunks:"
+    echo "  git diff $(git merge-base HEAD MERGE_HEAD) HEAD -- <file> | git apply -3"
+    echo "Or record that upstream now owns the behavior in scripts/fork-divergences.json."
+    echo "Review the audit rows, run the fork tests it lists, and commit manually:"
     echo "  git commit -m 'chore(sync): merge $TARGET_REF ($RESOLVED_TARGET_SHA)'"
     echo ""
     echo "Keep fork-only behavior. See docs/operations/fork-maintenance.md."
@@ -75,20 +83,26 @@ fi
 echo "==> Restoring lockfile consistency..."
 pnpm install --frozen-lockfile || pnpm install --no-frozen-lockfile
 
-echo "==> Running validation check against pre-sync baseline ($PRE_SYNC_FORK_SHA)..."
-vp run check:changed "$PRE_SYNC_FORK_SHA"
+echo "==> Auditing fork contribution against the pre-sync baseline..."
+node scripts/fork-sync-audit.ts
 
 # check:changed only runs tests beside changed files. Fork-only wiring often
 # sits in an unchanged file, so check it explicitly.
 echo "==> Checking fork-only wiring..."
 pnpm check:fork
 
-echo "==> Committing merge..."
-git commit -m "chore(sync): merge $TARGET_REF into $CURRENT_BRANCH"
+echo "==> Running validation check against pre-sync baseline ($PRE_SYNC_FORK_SHA)..."
+vp run check:changed "$PRE_SYNC_FORK_SHA"
 
 echo ""
-echo "✅ Merge completed successfully on $SYNC_BRANCH!"
-echo "To fast-forward main, run:"
+echo "✅ Merge prepared on $SYNC_BRANCH but NOT committed."
+echo "Review the audit rows, run every fork test file it listed, and complete any required review."
+echo "Disposition every audit row in the commit message: restored, upstream now owns it"
+echo "(update scripts/fork-divergences.json), or dropped on purpose."
+echo "Then commit manually:"
+echo "  git commit -m 'chore(sync): merge $TARGET_REF ($RESOLVED_TARGET_SHA)'"
+echo ""
+echo "To fast-forward main after committing:"
 echo "  git checkout $CURRENT_BRANCH"
 echo "  git merge --ff-only $SYNC_BRANCH"
 echo "  git merge-base --is-ancestor $RESOLVED_TARGET_SHA $CURRENT_BRANCH"

@@ -522,7 +522,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
   // Changed test files, and the test files beside a changed source file
   // (foo.ts -> foo.test.ts, foo.browser.test.tsx). Vitest's import-graph
   // `related` reaches most of a package: one leaf server file pulled in 252 of
-  // 406 server test files and took 7 minutes. CI runs the rest.
+  // 406 server test files and took 7 minutes. The full test suite runs the rest.
   const tests = new Set(code.filter((file) => TEST.test(file)));
   const listings = new Map<string, ReadonlyArray<string>>();
   const presentCode = new Set(code);

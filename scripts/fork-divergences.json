@@ -128,6 +128,85 @@
           "require": ["normalizeAudioBytes"]
         }
       }
+    },
+    {
+      "id": "opencode-monthly-pace",
+      "why": "OpenCode Go's monthly window uses its actual calendar billing period so the quota card can compute monthly pace; without windowDurationMins the under/over pace line disappears.",
+      "files": {
+        "packages/provider-opencode/src/server/usageLimits.ts": {
+          "require": ["months: 1"]
+        },
+        "packages/provider-opencode/src/server/v2/usageLimits.ts": {
+          "require": ["monthlyDurationMins", "months: 1"]
+        },
+        "packages/provider-opencode/src/server/status.test.ts": {
+          "require": ["calendar billing period"]
+        },
+        "packages/provider-opencode/src/server/v2/OpenCode2Client.test.ts": {
+          "require": ["windowDurationMins"]
+        }
+      }
+    },
+    {
+      "id": "acp-antigravity-recovery",
+      "why": "Antigravity recovers from a stalled or failed cancellation by replacing the runtime, resuming the saved conversation once, and finalizing the turn; session-indexed subagents also count toward per-turn usage.",
+      "files": {
+        "packages/provider-acp/src/server/adapter.ts": {
+          "require": [
+            "canResumeSession ? resumeSessionId : undefined",
+            "const cancelExit = yield* Effect.exit(runtime.cancel);",
+            "context.subagentsBySessionId.size > 0"
+          ]
+        },
+        "apps/server/src/orchestration-v2/Adapters/AntigravityAdapter.ts": {
+          "require": [
+            "preferResumeSession: true",
+            "restartRuntimeAfterInterrupt: true",
+            "restartRuntimeOnEveryInterrupt: true",
+            "cancelResumedSessionBeforeRestartContinuation: true"
+          ]
+        }
+      }
+    },
+    {
+      "id": "antigravity-quota-grouping",
+      "why": "agy usage windows label only the window kind and carry their family in bucket ids; grouping by bucket id keeps Gemini and Claude & GPT allowances on separate card groups.",
+      "files": {
+        "packages/shared/src/usageQuotaCards.ts": {
+          "require": [
+            "function antigravityGroupLabel",
+            "window.id.includes(\"argon\")",
+            "window.id.startsWith(\"3p\")"
+          ]
+        },
+        "packages/shared/src/usageQuotaCards.test.ts": {
+          "require": ["groups agy usage windows by bucket id when labels carry no family"]
+        }
+      }
+    },
+    {
+      "id": "mobile-composer-polish-scope-guard",
+      "why": "Mobile prompt polish and suggestion actions flush pending native input only if the composer scope has not changed and the flush succeeded, so stale typing cannot land in another thread.",
+      "files": {
+        "apps/mobile/src/features/threads/ThreadComposer.tsx": {
+          "require": ["composerScopeRef", "!flushed ||"]
+        }
+      }
+    },
+    {
+      "id": "voice-transformers-disk-loader",
+      "why": "The local speech worker loads @huggingface/transformers from disk because the single-executable bundle cannot embed it; the CLI archive must stage it as an external package and knip must not flag the name-only import.",
+      "files": {
+        "apps/server/src/voice/voiceTranscriptionWorker.ts": {
+          "require": ["loadTransformers", "NodeModule.createRequire"]
+        },
+        "scripts/lib/cli-external-packages.ts": {
+          "require": ["@huggingface/transformers"]
+        },
+        "knip.jsonc": {
+          "require": ["@huggingface/transformers"]
+        }
+      }
     }
   ]
 }
