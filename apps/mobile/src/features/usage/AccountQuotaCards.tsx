@@ -1,4 +1,5 @@
-import type { ServerProviderUsageWindow, UsageProviderKind } from "@t3tools/contracts";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
+import type { UsageProviderKind } from "@t3tools/contracts/usage";
 import type { LimitAccount } from "@t3tools/shared/usageLimits";
 import {
   currentUsedPercent,

@@ -1,4 +1,4 @@
-import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts";
+import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon, GaugeIcon } from "lucide-react";

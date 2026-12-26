@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
 
 import { useServerConfigs } from "../../state/entities";

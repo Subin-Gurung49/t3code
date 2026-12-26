@@ -1,7 +1,5 @@
-import {
-  DEFAULT_TEXT_GENERATION_REASONING_EFFORT,
-  type ProviderInstanceId,
-} from "@t3tools/contracts";
+import { DEFAULT_TEXT_GENERATION_REASONING_EFFORT } from "@t3tools/contracts/model";
+import { type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { createModelSelection, pickModelSelection } from "@t3tools/shared/model";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
@@ -112,7 +110,11 @@ export function AntigravityPromptSuggestionModelRow() {
         ]
       : storedOptions;
   const mixed = useScopedSettingsMixed(["antigravityPromptSuggestionModelSelection"]);
-  const disabledReason = useScopedModelDisabledReason(settings, instanceEntries, true);
+  const disabledReason = useScopedModelDisabledReason(
+    "antigravityPromptSuggestionModelSelection",
+    settings,
+    instanceEntries,
+  );
 
   if (!settings.promptSuggestionsEnabled) return null;
 

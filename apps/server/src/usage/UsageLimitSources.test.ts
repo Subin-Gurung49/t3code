@@ -1,23 +1,24 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { expect, it } from "@effect/vitest";
+import { AuthSessionId, EnvironmentId, RpcClientId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type {
+  ServerProviderUsageWindow,
+  UsageLimitSourceSnapshot,
+} from "@t3tools/contracts/providerUsageLimits";
+import { SecretProviderId } from "@t3tools/contracts/secretReference";
 import {
-  AuthSessionId,
-  DEFAULT_SERVER_SETTINGS,
-  EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  RpcClientId,
-  SecretProviderId,
-  SecretProviderKind,
   ServerConfigStreamEvent,
-  UsageLimitSourceId,
   applyUsageLimitSourceCheckStamps,
   usageLimitSourceCheckStamps,
   type ServerProvider,
-  type ServerProviderUsageWindow,
+} from "@t3tools/contracts/server";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  SecretProviderKind,
   type ServerSettings as ServerSettingsValue,
-  type UsageLimitSourceSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
+import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import { collectLimitAccounts } from "@t3tools/shared/usageLimits";
 import * as DateTime from "effect/DateTime";
@@ -31,7 +32,8 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import * as Stream from "effect/Stream";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as HostPowerMonitor from "../background/HostPowerMonitor.ts";
@@ -40,57 +42,63 @@ import * as UsageLimitSources from "./UsageLimitSources.ts";
 
 const encodeConfigEvent = Schema.encodeSync(ServerConfigStreamEvent);
 
-it.effect("keeps quota-source refresh on the next aligned boundary after a manual refresh", () =>
-  Effect.gen(function* () {
-    yield* TestClock.setTime(Date.parse("2026-11-28T12:02:00.000Z"));
-    const sources = yield* UsageLimitSources.make;
-    yield* sources.refresh;
-    const first = yield* sources.current;
-    expect(Date.parse(first[0]!.checkedAt)).toBe(Date.parse("2026-11-28T12:02:00.000Z"));
+it.effect(
+  "keeps hub refresh aligned while respecting the five-minute minimum after a manual refresh",
+  () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(Date.parse("2026-11-28T12:02:00.000Z"));
+      const sources = yield* UsageLimitSources.make;
+      yield* sources.refresh;
+      const first = yield* sources.current;
+      expect(Date.parse(first[0]!.checkedAt)).toBe(Date.parse("2026-11-28T12:02:00.000Z"));
 
-    yield* TestClock.adjust("2 minutes");
-    yield* sources.refresh;
-    const manuallyRefreshed = yield* sources.current;
-    expect(manuallyRefreshed).toHaveLength(1);
-    expect(Date.parse(manuallyRefreshed[0]!.checkedAt)).toBe(
-      Date.parse("2026-11-28T12:04:00.000Z"),
-    );
+      yield* TestClock.adjust("2 minutes");
+      yield* sources.refresh;
+      const manuallyRefreshed = yield* sources.current;
+      expect(manuallyRefreshed).toHaveLength(1);
+      expect(Date.parse(manuallyRefreshed[0]!.checkedAt)).toBe(
+        Date.parse("2026-11-28T12:04:00.000Z"),
+      );
 
-    yield* TestClock.adjust("1 minute");
-    const automaticallyRefreshed = yield* sources.current;
-    expect(Date.parse(automaticallyRefreshed[0]!.checkedAt)).toBe(
-      Date.parse("2026-11-28T12:05:00.000Z"),
-    );
-  }).pipe(
-    Effect.provide([
-      Layer.succeed(SecretResolver.SecretResolver, {
-        label: (provider) => Effect.succeed(provider),
-        read: (references) => Effect.succeed(references.map(() => undefined)),
-        invalidate: () => Effect.void,
-      }),
-      ServerSettings.layerTest({
-        usageLimitSources: {
-          [UsageLimitSourceId.make("local-hub")]: {
-            kind: "cliproxy",
-            url: "https://hub.test:8317",
-            managementKey: "",
-            enabled: true,
+      yield* TestClock.adjust("1 minute");
+      expect(Date.parse((yield* sources.current)[0]!.checkedAt)).toBe(
+        Date.parse("2026-11-28T12:04:00.000Z"),
+      );
+      yield* TestClock.adjust("5 minutes");
+      const automaticallyRefreshed = yield* sources.current;
+      expect(Date.parse(automaticallyRefreshed[0]!.checkedAt)).toBe(
+        Date.parse("2026-11-28T12:10:00.000Z"),
+      );
+    }).pipe(
+      Effect.provide([
+        Layer.succeed(SecretResolver.SecretResolver, {
+          label: (provider) => Effect.succeed(provider),
+          read: (references) => Effect.succeed(references.map(() => undefined)),
+          invalidate: () => Effect.void,
+        }),
+        ServerSettings.layerTest({
+          usageLimitSources: {
+            [UsageLimitSourceId.make("local-hub")]: {
+              kind: "cliproxy",
+              url: "https://hub.test:8317",
+              managementKey: "",
+              enabled: true,
+            },
           },
-        },
-      }),
-      // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- Fork wall-clock schedule tests use a Layer.mock BackgroundPolicy predating no-mock-soup; Story migration is a tracked follow-up.
-      Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-        shouldRunScopeWork: () => Effect.succeed(true),
-      }),
-      Layer.succeed(
-        HttpClient.HttpClient,
-        HttpClient.make(() => Effect.die("Unexpected network request")),
-      ),
-      NodeCrypto.layer,
-      TestClock.layer(),
-    ]),
-    Effect.scoped,
-  ),
+        }),
+        // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- Fork wall-clock schedule tests use a Layer.mock BackgroundPolicy predating no-mock-soup; Story migration is a tracked follow-up.
+        Layer.mock(BackgroundPolicy.BackgroundPolicy)({
+          shouldRunScopeWork: () => Effect.succeed(true),
+        }),
+        Layer.succeed(
+          HttpClient.HttpClient,
+          HttpClient.make(() => Effect.die("Unexpected network request")),
+        ),
+        NodeCrypto.layer,
+        TestClock.layer(),
+      ]),
+      Effect.scoped,
+    ),
 );
 
 it.effect("catches up immediately when activity resumes after a skipped quota-source tick", () =>

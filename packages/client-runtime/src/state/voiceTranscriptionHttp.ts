@@ -1,4 +1,4 @@
-import type { VoiceTranscribeRequest } from "@t3tools/contracts";
+import type { VoiceTranscribeRequest } from "@t3tools/contracts/voiceTranscription";
 import * as Effect from "effect/Effect";
 import type * as Option from "effect/Option";
 

@@ -133,6 +133,7 @@ export class VoiceInputSession {
     this.controller = new VoiceInputController({
       ...dependencies,
       getTranscriber: () => this.target?.transcriber ?? dependencies.getTranscriber(),
+      retryFailedRecording: true,
       canStart: () => dependencies.canStart(this.snapshot.rawAudio),
       getRecordingHandler: () => this.target?.recordingHandler ?? null,
       onStateChange: (state) => this.handleStateChange(state),

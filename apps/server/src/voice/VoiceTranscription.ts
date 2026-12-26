@@ -7,7 +7,10 @@ import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import * as NodeUtil from "node:util";
 
-import { VOICE_TRANSCRIPTION_MAX_AUDIO_BYTES, VoiceTranscribeError } from "@t3tools/contracts";
+import {
+  VOICE_TRANSCRIPTION_MAX_AUDIO_BYTES,
+  VoiceTranscribeError,
+} from "@t3tools/contracts/voiceTranscription";
 
 import { parseVoiceTranscriptionWorkerOutput } from "./voiceTranscriptionProtocol.ts";
 

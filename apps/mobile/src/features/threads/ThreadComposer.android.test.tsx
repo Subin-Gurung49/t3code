@@ -1,6 +1,6 @@
 // oxlint-disable t3code/no-mock-soup-in-tests -- Fork Android dictation-route test predates the Story harness; migrating its React Native module mocks is a tracked follow-up.
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -19,6 +19,9 @@ const mocks = vi.hoisted(() => ({
   useVoiceInputController: vi.fn(),
 }));
 
+vi.mock("./threadForkNavigation", () => ({ watchShownPage: vi.fn() }));
+vi.mock("./SecretRequestCard", () => ({ SecretRequestCard: () => null }));
+vi.mock("./ComposerAddSecretSheet", () => ({ ComposerAddSecretSheet: () => null }));
 vi.mock("react-native", () => ({
   I18nManager: { isRTL: false },
   Keyboard: { dismiss: vi.fn() },
@@ -40,6 +43,7 @@ vi.mock("react-native-reanimated", () => {
     FadeIn: transition,
     FadeOut: transition,
     ReduceMotion: { System: "system" },
+    useAnimatedReaction: vi.fn(),
     useAnimatedStyle: () => ({}),
     useDerivedValue: () => ({ value: 0 }),
     useSharedValue: (value: unknown) => ({ value }),
@@ -118,6 +122,8 @@ vi.mock("../../state/server", async () => {
   const { Effect } = await import("effect");
   return {
     serverEnvironment: {
+      configValueAtom: () => Atom.make(null),
+      storePastedSecret: { permissionAtom: () => Atom.make(false) },
       refreshProviders: Atom.make(() => Effect.void),
       describeOutdatedServer: Atom.make(() => Effect.void),
       updateOutdatedServer: Atom.make(() => Effect.void),
@@ -176,8 +182,8 @@ vi.mock("../../components/ComposerToolbar", () => ({
   ComposerActionButton: () => null,
   ComposerToolbarRow: ({ children }: ContainerProps) => <div>{children}</div>,
 }));
-vi.mock("../../components/FilePreviewModal", () => ({ FilePreviewModal: () => null }));
-vi.mock("../../components/VideoPreviewModal", () => ({ VideoPreviewModal: () => null }));
+vi.mock("../../components/ui/FilePreviewModal", () => ({ FilePreviewModal: () => null }));
+vi.mock("../../components/ui/VideoPreviewModal", () => ({ VideoPreviewModal: () => null }));
 vi.mock("../../components/ui/AppText", () => ({
   AppText: ({ children }: ContainerProps) => <span>{children}</span>,
 }));

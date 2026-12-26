@@ -4,7 +4,7 @@ import {
   type PromptPolishState,
 } from "@t3tools/client-runtime/prompt-polish";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useEffect, useRef, useState } from "react";
 
 import { useAtomCommand } from "../../state/use-atom-command";

@@ -4,11 +4,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SecureRandom from "effect/crypto/SecureRandom";
-import {
-  type PolishPromptInput,
-  type PolishPromptResult,
-  TextGenerationError,
-} from "@t3tools/contracts";
+import { type PolishPromptInput, type PolishPromptResult } from "@t3tools/contracts/rpc";
+import { TextGenerationError } from "@t3tools/contracts/git";
 import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 
 import * as ServerSettings from "../serverSettings.ts";
