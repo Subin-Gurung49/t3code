@@ -395,6 +395,39 @@ async function moveGradleCaches(toCache: boolean): Promise<void> {
   }
 }
 
+export interface AndroidPrebuildMarker {
+  readonly fingerprint: string;
+  readonly versionCode: string;
+  readonly channel: string;
+}
+
+export function androidPrebuildMarker(input: AndroidPrebuildMarker): string {
+  return `${input.fingerprint}\nversionCode=${input.versionCode}\nchannel=${input.channel}\n`;
+}
+
+export function parseAndroidPrebuildMarker(value: string): AndroidPrebuildMarker | null {
+  const match = /^([a-f0-9]{40,64})\nversionCode=([^\n]*)\nchannel=([^\n]+)\n?$/.exec(value);
+  const [, fingerprint, versionCode, channel] = match ?? [];
+  if (!fingerprint || versionCode === undefined || !channel) return null;
+  return { fingerprint, versionCode, channel };
+}
+
+export function shouldCleanAndroidPrebuild(input: {
+  readonly androidExists: boolean;
+  readonly previousMarker: string | null;
+  readonly current: AndroidPrebuildMarker;
+}): boolean {
+  if (!input.androidExists) return true;
+  const previous =
+    input.previousMarker === null ? null : parseAndroidPrebuildMarker(input.previousMarker);
+  if (previous === null) return true;
+  // versionCode stays in the marker for diagnostics, but a release bump must not force --clean:
+  // expo prebuild --no-clean updates the native versionCode in place.
+  return (
+    previous.fingerprint !== input.current.fingerprint || previous.channel !== input.current.channel
+  );
+}
+
 async function prebuildAndroid(env: NodeJS.ProcessEnv): Promise<{
   readonly clean: boolean;
   readonly fingerprint: string;
@@ -402,13 +435,18 @@ async function prebuildAndroid(env: NodeJS.ProcessEnv): Promise<{
 }> {
   const started = performance.now();
   const fingerprint = await expoFingerprint(env);
-  const prebuildKey = `${fingerprint}\nversionCode=${env.T3CODE_MOBILE_ANDROID_VERSION_CODE}\nchannel=${RELEASE_CHANNEL}\n`;
+  const marker = {
+    fingerprint,
+    versionCode: env.T3CODE_MOBILE_ANDROID_VERSION_CODE ?? "",
+    channel: RELEASE_CHANNEL,
+  };
+  const markerText = androidPrebuildMarker(marker);
   const markerPath = NodePath.join(ANDROID_ROOT, PREBUILD_MARKER);
   const androidExists = await directoryExists(ANDROID_ROOT);
-  const previousKey = androidExists
+  const previousMarker = androidExists
     ? await NodeFSP.readFile(markerPath, "utf8").catch(() => null)
     : null;
-  const clean = !androidExists || previousKey !== prebuildKey;
+  const clean = shouldCleanAndroidPrebuild({ androidExists, previousMarker, current: marker });
 
   console.log(`Prebuilding Android ${clean ? "with --clean" : "incrementally"}...`);
   if (clean) {
@@ -443,7 +481,7 @@ async function prebuildAndroid(env: NodeJS.ProcessEnv): Promise<{
   }
 
   await NodeFSP.mkdir(ANDROID_ROOT, { recursive: true });
-  await NodeFSP.writeFile(markerPath, prebuildKey, { mode: 0o600 });
+  await NodeFSP.writeFile(markerPath, markerText, { mode: 0o600 });
   return { clean, fingerprint, milliseconds: performance.now() - started };
 }
 
