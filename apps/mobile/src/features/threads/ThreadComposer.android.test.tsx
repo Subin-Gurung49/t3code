@@ -23,6 +23,10 @@ vi.mock("./threadForkNavigation", () => ({ watchShownPage: vi.fn() }));
 vi.mock("./SecretRequestCard", () => ({ SecretRequestCard: () => null }));
 vi.mock("./ComposerAddSecretSheet", () => ({ ComposerAddSecretSheet: () => null }));
 vi.mock("react-native", () => ({
+  AppState: {
+    currentState: "active",
+    addEventListener: vi.fn(() => ({ remove: vi.fn() })),
+  },
   I18nManager: { isRTL: false },
   Keyboard: { dismiss: vi.fn() },
   Platform: { OS: "android", isPad: false },
@@ -343,7 +347,6 @@ it("keeps Android dictation on the provider's transcription choice", () => {
     canStopThread: false,
     canSwitchProvider: true,
     connectionState: "connected",
-    redirectsApproval: false,
     environmentId,
     environmentLabel: null,
     followUpBehavior: "queue",

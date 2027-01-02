@@ -11,8 +11,14 @@ const mocks = vi.hoisted(() => ({
   start: vi.fn(async (_target: unknown) => undefined),
 }));
 
+vi.mock("../../components/ui/Dialog", () => ({ alert: vi.fn() }));
+vi.mock("../layout/workspace-inspector-sheet", async () => {
+  const { createContext } = await import("react");
+  return { InspectorSheetContext: createContext(null) };
+});
 vi.mock("@react-navigation/native", () => ({
   useFocusEffect: () => undefined,
+  useNavigation: () => ({}),
   useRoute: () => ({ key: "route", name: "Thread", params: {} }),
   createNavigationContainerRef: () => ({ current: null }),
   StackActions: { pop: vi.fn(() => ({ type: "POP" })) },
@@ -30,6 +36,7 @@ vi.mock("./VoiceInputProvider", () => ({
     audioLevels: { value: [] },
     cancel: vi.fn(),
     elapsedSeconds: 0,
+    disconnectedDestination: null,
     draftHadText: false,
     isAvailable: mocks.available,
     isBusy: false,
@@ -41,7 +48,9 @@ vi.mock("./VoiceInputProvider", () => ({
       dictationEditFor: () => undefined,
       getSnapshot: () => ({
         focusedOwners: new Set(["thread-android"]),
+        ownerKey: null,
         pendingSendOwnerKey: null,
+        state: { error: null, errorAction: null, phase: "idle" },
       }),
       queueSend: vi.fn(),
       setOwnerFocused: vi.fn(),

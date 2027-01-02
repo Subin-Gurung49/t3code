@@ -2,6 +2,7 @@
 // oxlint-disable effecttsgo/node-builtin-import
 import * as NodeFS from "node:fs";
 
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Deferred from "effect/Deferred";
@@ -44,6 +45,18 @@ const forkPromptText = process.env.T3_ACP_FORK_PROMPT_TEXT;
 const forkPromptToolCall = process.env.T3_ACP_FORK_PROMPT_TOOL_CALL === "1";
 const forkPromptPermission = process.env.T3_ACP_FORK_PROMPT_PERMISSION === "1";
 const forkPromptFail = process.env.T3_ACP_FORK_PROMPT_FAIL === "1";
+const promptError =
+  process.env.T3_ACP_PROMPT_ERROR === undefined
+    ? undefined
+    : Schema.decodeSync(
+        Schema.fromJsonString(
+          Schema.Struct({
+            code: Schema.Number,
+            message: Schema.String,
+            data: Schema.optional(Schema.Unknown),
+          }),
+        ),
+      )(process.env.T3_ACP_PROMPT_ERROR);
 const initializeDelayMs = Number(process.env.T3_ACP_INITIALIZE_DELAY_MS ?? "0");
 const supportsSessionLifecycle = process.env.T3_ACP_SESSION_LIFECYCLE === "1";
 const supportsSessionClose = process.env.T3_ACP_SESSION_CLOSE === "1";
@@ -228,6 +241,10 @@ function modelState(): AcpCompat.SessionModelState {
 }
 
 const program = Effect.gen(function* () {
+  // While the load reply is delayed, send one more replay update this often, like a long history.
+  const loadReplayIntervalMs = yield* Config.Number("T3_ACP_LOAD_REPLAY_INTERVAL_MS").pipe(
+    Config.withDefault(0),
+  );
   const agent = yield* EffectAcpAgent.AcpAgent;
   const nativeCancelRequested = yield* Deferred.make<void>();
   const nativeCancelRelease = yield* Deferred.make<void>();
@@ -422,7 +439,22 @@ const program = Effect.gen(function* () {
         },
       });
       if (Number.isFinite(loadReplyDelayMs) && loadReplyDelayMs > 0) {
-        yield* Effect.sleep(`${loadReplyDelayMs} millis`);
+        if (loadReplayIntervalMs > 0) {
+          for (let sent = 0; sent * loadReplayIntervalMs < loadReplyDelayMs; sent++) {
+            yield* Effect.sleep(`${loadReplayIntervalMs} millis`);
+            writeJsonRpcNotification("session/update", {
+              _meta: { isReplay: true },
+              sessionId: requestedSessionId,
+              update: {
+                sessionUpdate: "agent_message_chunk",
+                messageId: `mock-replay-${sent}`,
+                content: { type: "text", text: "replayed history" },
+              },
+            });
+          }
+        } else {
+          yield* Effect.sleep(`${loadReplyDelayMs} millis`);
+        }
       }
       sessionsLoading.delete(requestedSessionId);
       return { configOptions: configOptions() };
@@ -651,6 +683,14 @@ const program = Effect.gen(function* () {
 
       if (hangPromptForever) {
         return yield* Effect.never;
+      }
+
+      if (promptError !== undefined) {
+        return yield* new AcpError.AcpRequestError({
+          code: promptError.code,
+          errorMessage: promptError.message,
+          ...(promptError.data === undefined ? {} : { data: promptError.data }),
+        });
       }
 
       if (emitForeignSessionUpdates) {
