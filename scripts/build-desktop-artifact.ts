@@ -3471,7 +3471,12 @@ export const stageWindowsServerDist = Effect.fn("stageWindowsServerDist")(functi
         cwd: source,
         tsconfig: false,
         platform: "node",
-        input: ["./bin.mjs", "./server.mjs", "./claude-history-worker.mjs"],
+        input: [
+          "./bin.mjs",
+          "./server.mjs",
+          "./claude-history-worker.mjs",
+          "./voice-transcription-worker.mjs",
+        ],
         external: (id) => !id.startsWith(".") && !path.isAbsolute(id),
         preserveEntrySignatures: "allow-extension",
         treeshake: false,
