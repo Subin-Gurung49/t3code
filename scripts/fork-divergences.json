@@ -122,10 +122,16 @@
     },
     {
       "id": "desktop-voice-input",
-      "why": "The fork adds offline desktop dictation and its worker packaging.",
+      "why": "The fork adds offline desktop dictation and its worker packaging, including the Rust-free Windows server bundle's voice worker entry.",
       "files": {
         "apps/desktop/src/voiceInput/VoiceTranscriptionWorker.ts": {
           "require": ["normalizeAudioBytes"]
+        },
+        "apps/server/vite.config.ts": {
+          "require": ["src/voice-transcription-worker.ts"]
+        },
+        "scripts/build-desktop-artifact.ts": {
+          "require": ["./voice-transcription-worker.mjs"]
         }
       }
     },
